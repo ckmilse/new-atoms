@@ -3,17 +3,49 @@ import { serviceConfig } from "./config";
 import { mockCreateProject, mockGeneration, mockGetOverview, mockGetProject, mockGetProjects } from "./mock";
 import type { OverviewData, ProjectDetail } from "./types";
 
+const MOCK_SESSION_KEY = "forge_mock_session";
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   // 所有 JSON 请求统一从这里经过，后续可在此集中加入鉴权、超时、重试和错误上报。
   const response = await fetch(`${serviceConfig.baseUrl}${path}`, {
     ...init,
+    credentials: "include",
     headers: { "Content-Type": "application/json", ...init?.headers },
   });
-  if (!response.ok) throw new Error(`请求失败（${response.status}）`);
+  if (!response.ok) {
+    const errorBody = (await response.json().catch(() => null)) as { message?: string } | null;
+    throw new Error(errorBody?.message ?? `请求失败（${response.status}）`);
+  }
   return response.json() as Promise<T>;
 }
 
 export const api = {
+  login(username: string, password: string): Promise<{ username: string }> {
+    if (serviceConfig.mode === "mock") {
+      // mock 模式只为本地开发提供登录流程，不在前端复制后端密码；真实环境必须由后端校验。
+      if (username !== "newAtoms" || !password) return Promise.reject(new Error("账号或密码错误"));
+      localStorage.setItem(MOCK_SESSION_KEY, username);
+      return Promise.resolve({ username });
+    }
+    return request("/api/auth/login", {
+      method: "POST",
+      body: JSON.stringify({ username, password }),
+    });
+  },
+  getSession(): Promise<{ username: string; authenticated: boolean }> {
+    if (serviceConfig.mode === "mock") {
+      const username = localStorage.getItem(MOCK_SESSION_KEY);
+      return Promise.resolve({ username: username ?? "newAtoms", authenticated: username === "newAtoms" });
+    }
+    return request("/api/auth/session");
+  },
+  logout(): Promise<{ ok: boolean }> {
+    if (serviceConfig.mode === "mock") {
+      localStorage.removeItem(MOCK_SESSION_KEY);
+      return Promise.resolve({ ok: true });
+    }
+    return request("/api/auth/logout", { method: "POST" });
+  },
   getOverview(): Promise<OverviewData> {
     return serviceConfig.mode === "mock" ? mockGetOverview() : request("/api/overview");
   },

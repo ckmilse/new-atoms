@@ -1,0 +1,35 @@
+.page {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 100vh;
+  overflow: hidden;
+  background: #eef4ef;
+}
+
+.ambient {
+  position: absolute;
+  width: 620px;
+  height: 620px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #cbe7d7 0%, #eef4ef 68%);
+  transform: translate(35%, -30%);
+}
+
+.card {
+  z-index: 1;
+  width: min(428px, calc(100% - 32px));
+  padding: 28px;
+  border: 1px solid #dce5e0;
+  border-radius: 20px;
+  box-shadow: 0 24px 70px #18352a18;
+}
+
+.brand { display: flex; align-items: center; gap: 10px; margin-bottom: 34px; }
+.brand span { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 10px; background: #18211f; color: #d6f7e7; font-size: 22px; font-weight: 800; }
+.brand h2 { margin: 0; letter-spacing: -.04em; }
+.kicker { color: #2b6953; font-size: 11px; font-weight: 700; letter-spacing: .14em; }
+.card h3 { margin: 8px 0 4px; letter-spacing: -.04em; }
+.alert { margin: 18px 0; }
+
+@media (max-width: 520px) { .card { padding: 22px; } }

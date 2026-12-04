@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { Link, Outlet, useLocation } from "react-router-dom";
-import { Avatar, Badge, Layout, Menu, Space, Tag, Typography } from "antd";
+import { Avatar, Badge, Button, Layout, Menu, Space, Tag, Typography } from "antd";
 import { BulbOutlined, DashboardOutlined, FolderOpenOutlined, SettingOutlined } from "@ant-design/icons";
 import styles from "./ConsoleLayout.module.less";
+import { api } from "../services";
 
 const { Header, Sider, Content } = Layout;
 
@@ -10,6 +11,11 @@ export function ConsoleLayout() {
   const location = useLocation();
   const [collapsed, setCollapsed] = useState(false);
   const selected = location.pathname.startsWith("/projects") ? "/projects" : "/";
+
+  const handleLogout = async () => {
+    await api.logout().catch(() => undefined);
+    window.location.href = "/login";
+  };
 
   const menuItems = [
     { key: "/", icon: <DashboardOutlined />, label: <Link to="/">总览</Link> },
@@ -59,6 +65,7 @@ export function ConsoleLayout() {
             <Avatar style={{ background: "#f3c4a0", color: "#18211f" }}>
               YC
             </Avatar>
+            <Button type="text" onClick={handleLogout}>退出</Button>
           </Space>
         </Header>
         <Content className={styles.content}>
