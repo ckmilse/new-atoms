@@ -27,6 +27,9 @@
 }
 
 .workspaceSwitcher {
+  display: flex;
+  align-items: center;
+  gap: 12px;
   margin: 6px 15px 20px;
   padding: 11px 12px;
   border: 1px solid #dce5e0;
@@ -34,6 +37,37 @@
   background: #fff;
   color: #4e625a;
   font-size: 13px;
+}
+
+.workspaceIcon {
+  flex: 0 0 auto;
+  color: #4e625a;
+  font-size: 18px;
+  line-height: 1;
+}
+
+.menu {
+  :global(.ant-menu-item) {
+    height: 54px;
+    margin: 4px 8px;
+    border-radius: 12px;
+    color: #18211f;
+  }
+
+  :global(.ant-menu-item:hover) {
+    color: #2b6953;
+    background: #f0f6f2;
+  }
+
+  :global(.ant-menu-item-selected) {
+    color: #236247;
+    background: #dcebe3;
+    font-weight: 600;
+  }
+
+  :global(.ant-menu-item-selected .ant-menu-item-icon) {
+    color: #2b6953;
+  }
 }
 
 .header {

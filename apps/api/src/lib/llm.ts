@@ -1,4 +1,5 @@
 import OpenAI from "openai";
+import type { GenerationEvent } from "@forge/shared";
 import { env } from "./env.js";
 
 /**
@@ -8,6 +9,41 @@ import { env } from "./env.js";
 export function createLlmClient() {
   if (!env.DASHSCOPE_API_KEY) return null;
   return new OpenAI({ apiKey: env.DASHSCOPE_API_KEY, baseURL: env.BAILIAN_BASE_URL });
+}
+
+function createPlanSurface(prompt: string): GenerationEvent {
+  const surfaceId = `plan-${crypto.randomUUID()}`;
+  const catalogId = "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json";
+
+  return {
+    type: "a2ui",
+    surfaceId,
+    messages: [
+      {
+        version: "1.0",
+        createSurface: { surfaceId, catalogId },
+      },
+      {
+        version: "1.0",
+        updateComponents: {
+          surfaceId,
+          components: [
+            {
+              id: "root",
+              component: "Card",
+              child: "summary",
+              title: "第一版产品方案",
+            },
+            {
+              id: "summary",
+              component: "Text",
+              text: { literalString: `已根据「${prompt}」整理出首版方案。` },
+            },
+          ],
+        },
+      },
+    ],
+  };
 }
 
 export async function* generatePlan(prompt: string) {
@@ -24,6 +60,7 @@ export async function* generatePlan(prompt: string) {
       yield { type: "status" as const, message };
     }
     yield { type: "delta" as const, content: `已根据“${prompt}”生成第一版产品方案。` };
+    yield createPlanSurface(prompt);
     return;
   }
 
@@ -40,4 +77,5 @@ export async function* generatePlan(prompt: string) {
     const content = chunk.choices[0]?.delta?.content;
     if (content) yield { type: "delta" as const, content };
   }
+  yield createPlanSurface(prompt);
 }

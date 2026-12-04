@@ -37,9 +37,15 @@ export function ConsoleLayout() {
           {!collapsed && "Forge"}
         </div>
         <div className={styles.workspaceSwitcher}>
-          ◈　{!collapsed && "你的工作台"}⌄
+          <span className={styles.workspaceIcon}>◈</span>
+          {!collapsed && <span>你的工作台</span>}
         </div>
-        <Menu mode="inline" selectedKeys={[selected]} items={menuItems} />
+        <Menu
+          className={styles.menu}
+          mode="inline"
+          selectedKeys={[selected]}
+          items={menuItems}
+        />
       </Sider>
       <Layout>
         <Header className={styles.header}>
@@ -47,7 +53,7 @@ export function ConsoleLayout() {
             Workspace / <b>{selected === "/" ? "Overview" : "Projects"}</b>
           </Typography.Text>
           <Space>
-            <Tag color="green" bordered={false}>
+            <Tag color="green" variant="filled">
               <Badge status="success" /> API 在线
             </Tag>
             <Avatar style={{ background: "#f3c4a0", color: "#18211f" }}>

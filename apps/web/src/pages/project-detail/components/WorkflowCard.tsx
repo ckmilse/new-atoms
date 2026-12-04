@@ -3,7 +3,7 @@ import { WORKFLOW_STEPS } from "../constant";
 export function WorkflowCard({ busy }: { busy: boolean }) {
   const steps = WORKFLOW_STEPS.map(([title, description]) => ({
     title,
-    description,
+    content: description,
   }));
 
   return (
@@ -17,7 +17,7 @@ export function WorkflowCard({ busy }: { busy: boolean }) {
         )
       }
     >
-      <Steps direction="vertical" current={busy ? 2 : 3} items={steps} />
+      <Steps orientation="vertical" current={busy ? 2 : 3} items={steps} />
       <Progress
         percent={busy ? 58 : 100}
         status={busy ? "active" : "success"}

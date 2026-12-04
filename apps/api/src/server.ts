@@ -1,7 +1,10 @@
 import Fastify from "fastify";
 import cors from "@fastify/cors";
 import sensible from "@fastify/sensible";
-import { createProjectSchema } from "@forge/shared";
+import {
+  createProjectSchema,
+  generationStreamEventSchema,
+} from "@forge/shared";
 import { env } from "./lib/env.js";
 import { generatePlan } from "./lib/llm.js";
 
@@ -30,12 +33,30 @@ app.get("/api/projects/:id/generations/stream", async (request, reply) => {
   reply.hijack();
   reply.raw.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-cache", Connection: "keep-alive", "Access-Control-Allow-Origin": env.WEB_ORIGIN });
   project.status = "generating";
-  for await (const event of generatePlan(project.prompt)) {
+  const streamId = crypto.randomUUID();
+  let sequence = 0;
+
+  const writeEvent = (payload: unknown) => {
+    const event = generationStreamEventSchema.parse({
+      streamId,
+      eventId: crypto.randomUUID(),
+      sequence: ++sequence,
+      emittedAt: new Date().toISOString(),
+      payload,
+    });
+
+    // SSE id 让浏览器能记录最后一条消息，sequence 则由业务层保证严格顺序。
+    reply.raw.write(`id: ${event.eventId}\n`);
+    reply.raw.write(`event: generation\n`);
     reply.raw.write(`data: ${JSON.stringify(event)}\n\n`);
+  };
+
+  for await (const event of generatePlan(project.prompt)) {
+    writeEvent(event);
   }
   project.status = "ready";
   project.updatedAt = new Date().toISOString();
-  reply.raw.write(`data: ${JSON.stringify({ type: "complete", versionId: crypto.randomUUID() })}\n\n`);
+  writeEvent({ type: "complete", versionId: crypto.randomUUID() });
   reply.raw.end();
 });
 

@@ -44,19 +44,19 @@ export function OverviewCards() {
           <Statistic
             title="工作区状态"
             value="在线"
-            valueStyle={{ color: "#2b9a66" }}
+            styles={{ content: { color: "#2b9a66" } }}
           />
         </Card>
       </div>
       <div className={styles.overviewGrid}>
         <Card title="智能体团队" extra={<Tag color="green">4 agents</Tag>}>
           <Steps
-            direction="vertical"
+            orientation="vertical"
             size="small"
             current={2}
             items={AGENT_STEPS.map(([title, description]) => ({
               title,
-              description,
+              content: description,
             }))}
           />
         </Card>
