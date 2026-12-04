@@ -1,0 +1,13 @@
+.page { max-width: 1200px; margin: 0 auto; }
+.detailGrid { display: grid; grid-template-columns: 1.5fr 1fr; gap: 22px; }
+.previewCard { min-height: 330px; overflow: hidden; }
+.browserBar { margin: -24px -24px 0; padding: 11px 15px; background: #223c35; color: #cce8da; font-size: 11px; }
+.browserBar span { margin-left: 12px; opacity: .7; }
+.previewBody { min-height: 330px; margin: 0 -24px -24px; padding: 38px; background: #f7f6f0; }
+.previewBody h1 { margin: 13px 0; font-size: 36px; letter-spacing: -.06em; }
+.previewBody :global(.ant-card) { display: inline-block; margin-right: 10px; }
+.iterateCard, .logsCard { margin-top: 22px; }
+.composerFooter { display: flex; align-items: center; justify-content: space-between; margin-top: 10px; }
+.logLine { padding: 8px 0; border-bottom: 1px solid #edf1ed; font-size: 13px; }
+.logLine:last-child { border-bottom: 0; }
+@media (max-width: 800px) { .detailGrid { grid-template-columns: 1fr; } .previewBody { padding: 28px 22px; } .previewBody :global(.ant-space) { display: grid; } .previewBody :global(.ant-card) { margin: 0; } }

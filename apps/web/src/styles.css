@@ -1,0 +1,264 @@
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Noto+Sans+SC:wght@400;500;600;700&display=swap');
+
+:root {
+    font-family: "DM Sans", "Noto Sans SC", sans-serif;
+    background: #f5f7f3;
+    color: #18211f
+}
+
+* {
+    box-sizing: border-box
+}
+
+body {
+    margin: 0
+}
+
+.console-shell {
+    min-height: 100vh
+}
+
+.ant-layout-sider {
+    border-right: 1px solid #dce5e0
+}
+
+.brand {
+    height: 64px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 0 24px;
+    font-size: 21px;
+    font-weight: 800
+}
+
+.brand span {
+    width: 31px;
+    height: 31px;
+    background: #18211f;
+    color: #d6f7e7;
+    display: grid;
+    place-items: center;
+    border-radius: 9px
+}
+
+.workspace-switcher {
+    margin: 6px 15px 20px;
+    padding: 11px 12px;
+    background: #fff;
+    border: 1px solid #dce5e0;
+    border-radius: 10px;
+    color: #4e625a;
+    font-size: 13px
+}
+
+.ant-menu {
+    border-inline-end: 0 !important;
+    background: transparent
+}
+
+.console-header {
+    background: #f5f7f3;
+    padding: 0 32px;
+    height: 64px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    border-bottom: 1px solid #dce5e0
+}
+
+.console-content {
+    background: #f5f7f3;
+    padding: 32px 42px
+}
+
+.page {
+    max-width: 1200px;
+    margin: 0 auto
+}
+
+.page-heading {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    margin-bottom: 26px
+}
+
+.page-heading h2 {
+    margin: 7px 0 4px !important;
+    letter-spacing: -.04em
+}
+
+.build-card {
+    max-width: 900px;
+    margin-bottom: 22px;
+    box-shadow: 0 14px 35px #18352a0c
+}
+
+.build-kicker {
+    font-size: 11px;
+    color: #2b6953;
+    font-weight: 700;
+    letter-spacing: .15em;
+    margin-bottom: 12px
+}
+
+.build-card h3 {
+    margin-top: 0
+}
+
+.composer-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-top: 10px
+}
+
+.suggestions {
+    margin-top: 17px
+}
+
+.stats-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 16px;
+    margin-bottom: 22px
+}
+
+.stats-grid .ant-card {
+    border: 1px solid #dce5e0
+}
+
+.overview-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 22px
+}
+
+.empty-state {
+    display: grid;
+    place-items: center;
+    text-align: center;
+    min-height: 170px;
+    gap: 12px
+}
+
+.empty-state .anticon {
+    font-size: 32px;
+    color: #a9bbb2
+}
+
+.project-list-row {
+    display: grid;
+    grid-template-columns: 2fr 1fr 1fr 80px;
+    padding: 14px 0;
+    border-bottom: 1px solid #edf1ed;
+    color: #71807b;
+    font-size: 13px
+}
+
+.project-list-head {
+    font-weight: 600
+}
+
+.detail-page .page-heading {
+    align-items: center
+}
+
+.detail-grid {
+    display: grid;
+    grid-template-columns: 1.5fr 1fr;
+    gap: 22px
+}
+
+.preview-card {
+    overflow: hidden
+}
+
+.browser-bar {
+    margin: -24px -24px 0;
+    padding: 11px 15px;
+    background: #223c35;
+    color: #cce8da;
+    font-size: 11px
+}
+
+.browser-bar span {
+    margin-left: 12px;
+    opacity: .7
+}
+
+.preview-body {
+    background: #f7f6f0;
+    margin: 0 -24px -24px;
+    padding: 38px;
+    min-height: 330px
+}
+
+.preview-body h1 {
+    font-size: 36px;
+    letter-spacing: -.06em;
+    margin: 13px 0
+}
+
+.preview-body .ant-card {
+    display: inline-block;
+    margin-right: 10px
+}
+
+.iterate-card,
+.logs-card {
+    margin-top: 22px
+}
+
+.log-line {
+    padding: 8px 0;
+    border-bottom: 1px solid #edf1ed;
+    font-size: 13px
+}
+
+.log-line:last-child {
+    border: 0
+}
+
+@media(max-width:800px) {
+    .console-content {
+        padding: 22px 16px
+    }
+
+    .stats-grid {
+        grid-template-columns: repeat(2, 1fr)
+    }
+
+    .overview-grid,
+    .detail-grid {
+        grid-template-columns: 1fr
+    }
+
+    .page-heading {
+        align-items: flex-start;
+        gap: 16px;
+        flex-direction: column
+    }
+
+    .console-header {
+        padding: 0 16px
+    }
+
+    .preview-body {
+        padding: 28px 22px
+    }
+
+    .preview-body .ant-space {
+        display: grid
+    }
+
+    .preview-body .ant-card {
+        margin: 0
+    }
+
+    .ant-layout-sider-collapsed .workspace-switcher {
+        padding-left: 9px;
+        padding-right: 9px
+    }
+}

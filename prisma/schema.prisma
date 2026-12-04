@@ -1,0 +1,88 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Project {
+  id           String            @id @default(cuid())
+  title        String
+  prompt       String
+  status       ProjectStatus      @default(DRAFT)
+  createdAt    DateTime          @default(now())
+  updatedAt    DateTime          @updatedAt
+  conversations Conversation[]
+  generations   GenerationTask[]
+  versions      ProjectVersion[]
+}
+
+model Conversation {
+  id        String    @id @default(cuid())
+  projectId String
+  createdAt DateTime  @default(now())
+  project   Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  messages  Message[]
+}
+
+model Message {
+  id             String       @id @default(cuid())
+  conversationId String
+  role           MessageRole
+  content        String
+  createdAt      DateTime     @default(now())
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+}
+
+model GenerationTask {
+  id        String          @id @default(cuid())
+  projectId String
+  status    GenerationStatus @default(PENDING)
+  model     String
+  error     String?
+  createdAt DateTime        @default(now())
+  project   Project         @relation(fields: [projectId], references: [id], onDelete: Cascade)
+}
+
+model ProjectVersion {
+  id        String        @id @default(cuid())
+  projectId String
+  version   Int
+  summary   String
+  createdAt DateTime      @default(now())
+  project   Project       @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  files     ProjectFile[]
+  @@unique([projectId, version])
+}
+
+model ProjectFile {
+  id        String         @id @default(cuid())
+  versionId String
+  path      String
+  language  String
+  content   String
+  version   ProjectVersion @relation(fields: [versionId], references: [id], onDelete: Cascade)
+  @@unique([versionId, path])
+}
+
+enum ProjectStatus {
+  DRAFT
+  GENERATING
+  READY
+  FAILED
+}
+
+enum GenerationStatus {
+  PENDING
+  RUNNING
+  SUCCEEDED
+  FAILED
+}
+
+enum MessageRole {
+  USER
+  ASSISTANT
+  SYSTEM
+}

@@ -1,0 +1,19 @@
+{
+  "name": "forge-ai-native",
+  "private": true,
+  "packageManager": "pnpm@9.15.0",
+  "scripts": {
+    "dev": "turbo dev",
+    "build": "turbo build",
+    "typecheck": "turbo typecheck",
+    "db:generate": "pnpm prisma generate",
+    "db:push": "pnpm prisma db push"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "@prisma/client": "^6.1.0",
+    "prisma": "^6.1.0",
+    "turbo": "^2.3.3",
+    "typescript": "^5.7.2"
+  }
+}
