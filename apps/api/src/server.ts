@@ -11,12 +11,32 @@ import { generatePlan } from "./lib/llm.js";
 type Project = { id: string; title: string; prompt: string; status: string; createdAt: string; updatedAt: string };
 const projects = new Map<string, Project>();
 
+const agentSteps = [
+  { title: "产品经理", description: "理解目标用户，拆出最小可行路径" },
+  { title: "设计师", description: "确定视觉方向与页面信息层级" },
+  { title: "工程师", description: "生成可交互的页面与代码结构" },
+  { title: "审阅者", description: "检查关键流程与错误状态" },
+];
+
 const app = Fastify({ logger: true });
 await app.register(cors, { origin: env.WEB_ORIGIN });
 await app.register(sensible);
 
 app.get("/health", async () => ({ ok: true, service: "forge-api" }));
 app.get("/api/projects", async () => [...projects.values()].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)));
+app.get("/api/overview", async () => {
+  const allProjects = [...projects.values()].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  return {
+    stats: { weeklyBuilds: allProjects.length, generatedVersions: allProjects.filter((project) => project.status === "ready").length, averageFirstBuildSeconds: 46, workspaceStatus: "online" },
+    agentSteps,
+    recentProjects: allProjects.slice(0, 5),
+  };
+});
+app.get("/api/projects/:id", async (request, reply) => {
+  const project = projects.get((request.params as { id: string }).id);
+  if (!project) return reply.notFound("项目不存在");
+  return { ...project, currentVersion: project.status === "ready" ? "v1" : undefined };
+});
 app.post("/api/projects", async (request, reply) => {
   const parsed = createProjectSchema.safeParse(request.body);
   if (!parsed.success) return reply.badRequest("prompt 至少需要 3 个字符");

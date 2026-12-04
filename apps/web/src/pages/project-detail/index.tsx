@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 import { Badge, Button, Space, Tag, Typography } from "antd";
 import type { GenerationEvent } from "@forge/shared";
@@ -8,20 +8,19 @@ import { IterationCard } from "./components/IterationCard";
 import { GenerationLogs } from "./components/GenerationLogs";
 import { subscribeGeneration } from "./util";
 import styles from "./less/index.module.less";
+import { api } from "../../services";
+import type { ProjectDetail } from "../../services";
 
 export function ProjectDetailPage() {
   const { id } = useParams();
   const [prompt, setPrompt] = useState("");
+  const [project, setProject] = useState<ProjectDetail | null>(null);
   const [events, setEvents] = useState<GenerationEvent[]>([]);
   const [busy, setBusy] = useState(false);
-  const project = {
-    id: id ?? "",
-    title: "新建应用项目",
-    prompt: "你的自然语言需求",
-  };
+  useEffect(() => { if (id) void api.getProject(id).then((value) => { setProject(value); setPrompt(value.prompt); }); }, [id]);
 
   const build = () => {
-    if (busy || prompt.trim().length < 3) return;
+    if (busy || prompt.trim().length < 3 || !project) return;
 
     setBusy(true);
     setEvents([]);
@@ -37,7 +36,7 @@ export function ProjectDetailPage() {
       <div className="page-heading">
         <div>
           <Typography.Text type="secondary">项目 / {id}</Typography.Text>
-          <Typography.Title level={2}>{project.title}</Typography.Title>
+          <Typography.Title level={2}>{project?.title ?? "加载中…"}</Typography.Title>
           <Typography.Text type="secondary">
             智能体生成工作台 · 实时预览
           </Typography.Text>
@@ -49,7 +48,7 @@ export function ProjectDetailPage() {
         </Space>
       </div>
       <div className={styles.detailGrid}>
-        <PreviewCard prompt={project.prompt} />
+        <PreviewCard prompt={project?.prompt ?? ""} />
         <WorkflowCard busy={busy} />
       </div>
       <IterationCard

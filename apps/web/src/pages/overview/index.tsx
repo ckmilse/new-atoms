@@ -1,21 +1,25 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Button, Typography } from "antd";
 import { PlusOutlined } from "@ant-design/icons";
 import { BuildComposer } from "./components/BuildComposer";
 import { OverviewCards } from "./components/OverviewCards";
-import { createProject } from "./util";
+import { api } from "../../services";
+import type { OverviewData } from "../../services";
 import styles from "./less/index.module.less";
 
 export function OverviewPage() {
   const navigate = useNavigate();
   const [submitting, setSubmitting] = useState(false);
+  const [data, setData] = useState<OverviewData | null>(null);
+
+  useEffect(() => { void api.getOverview().then(setData); }, []);
 
   const submit = async ({ prompt }: { prompt: string }) => {
     setSubmitting(true);
 
     try {
-      const project = await createProject(prompt);
+      const project = await api.createProject(prompt);
       navigate(`/projects/${project.id}`);
     } finally {
       setSubmitting(false);
@@ -44,7 +48,7 @@ export function OverviewPage() {
         </Button>
       </div>
       <BuildComposer loading={submitting} onSubmit={submit} />
-      <OverviewCards />
+      {data && <OverviewCards data={data} />}
     </div>
   );
 }

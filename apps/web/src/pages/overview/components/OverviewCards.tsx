@@ -1,8 +1,8 @@
 import { Link } from "react-router-dom";
 import { AppstoreOutlined, CodeOutlined, ThunderboltOutlined } from "@ant-design/icons";
 import { Card, Statistic, Steps, Tag, Typography } from "antd";
-import { AGENT_STEPS } from "../constant";
 import styles from "../less/index.module.less";
+import type { OverviewData } from "../../../services";
 
 function EmptyProjects() {
   return (
@@ -17,14 +17,14 @@ function EmptyProjects() {
   );
 }
 
-export function OverviewCards() {
+export function OverviewCards({ data }: { data: OverviewData }) {
   return (
     <>
       <div className={styles.statsGrid}>
         <Card>
           <Statistic
             title="本周构建"
-            value={12}
+            value={data.stats.weeklyBuilds}
             suffix="个"
             prefix={<ThunderboltOutlined />}
           />
@@ -32,36 +32,33 @@ export function OverviewCards() {
         <Card>
           <Statistic
             title="已生成版本"
-            value={28}
+            value={data.stats.generatedVersions}
             suffix="个"
             prefix={<CodeOutlined />}
           />
         </Card>
         <Card>
-          <Statistic title="平均首版耗时" value={46} suffix="秒" />
+          <Statistic title="平均首版耗时" value={data.stats.averageFirstBuildSeconds} suffix="秒" />
         </Card>
         <Card>
           <Statistic
             title="工作区状态"
-            value="在线"
+            value={data.stats.workspaceStatus === "online" ? "在线" : "离线"}
             styles={{ content: { color: "#2b9a66" } }}
           />
         </Card>
       </div>
       <div className={styles.overviewGrid}>
-        <Card title="智能体团队" extra={<Tag color="green">4 agents</Tag>}>
+        <Card title="智能体团队" extra={<Tag color="green">{data.agentSteps.length} agents</Tag>}>
           <Steps
             orientation="vertical"
             size="small"
             current={2}
-            items={AGENT_STEPS.map(([title, description]) => ({
-              title,
-              content: description,
-            }))}
+            items={data.agentSteps.map(({ title, description }) => ({ title, content: description }))}
           />
         </Card>
         <Card title="最近项目" extra={<Link to="/projects">查看全部</Link>}>
-          <EmptyProjects />
+          {data.recentProjects.length ? data.recentProjects.map((project) => <div key={project.id}>{project.title}</div>) : <EmptyProjects />}
         </Card>
       </div>
     </>
