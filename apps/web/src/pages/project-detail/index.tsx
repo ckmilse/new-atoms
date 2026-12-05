@@ -39,18 +39,23 @@ function ProjectWorkspace({ id }: { id: string }) {
         // 首次生成复用项目 ID 作为请求 ID，刷新后不会重复创建首版。
         if (!initialStarted.current && state?.initialGeneration && detail.status === "draft" && api.realMode) {
           initialStarted.current = true;
-          try { await api.startGeneration(id, detail.prompt, id); }
+          try {
+            await api.startGeneration(id, detail.prompt, id);
+            const started = await api.getProject(id);
+            if (active) setProject(started);
+          }
           catch (error) { if (active) setError(error instanceof Error ? error.message : "首次生成无法启动"); }
         }
       } catch (error) {
         if (active) setError(error instanceof Error ? error.message : "项目加载失败");
       } finally {
-        if (active && api.realMode) timer = setTimeout(load, 1300);
+        // 正在生成时用较短间隔兜底，空闲时减少项目详情请求。
+        if (active && api.realMode) timer = setTimeout(load, running ? 5_000 : 30_000);
       }
     };
     void load();
     return () => { active = false; clearTimeout(timer); };
-  }, [id, state]);
+  }, [id, state, running]);
 
   useEffect(() => {
     if (!versionId || !api.realMode) return;
@@ -67,13 +72,24 @@ function ProjectWorkspace({ id }: { id: string }) {
   const activeTaskId = latestTask?.status === "running" ? latestTask.id : undefined;
   useEffect(() => {
     if (!activeTaskId) return;
-    return api.trackTask(id, activeTaskId, (task) => {
+    let active = true;
+    const stop = api.trackTask(id, activeTaskId, (task) => {
       if (task.status === "running") {
         setProject((current) => current && {
           ...current, tasks: current.tasks?.map((entry) => entry.id === task.id ? task : entry),
         });
+        return;
       }
+
+      // 终态事件到达后马上拿完整版本信息；拉取失败时由定时查询补上。
+      void api.getProject(id).then((detail) => {
+        if (active) setProject(detail);
+      }).catch(() => undefined);
     });
+    return () => {
+      active = false;
+      stop();
+    };
   }, [id, activeTaskId]);
   useEffect(() => {
     chatEnd.current?.scrollIntoView({ block: "nearest" });
