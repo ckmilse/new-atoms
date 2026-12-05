@@ -50,13 +50,13 @@ export function BuildComposer({ loading, onSubmit, initialPrompt, templateId }: 
         </div>
       </Form>
       <Space wrap className={styles.suggestions}>
-        {BUILD_SUGGESTIONS.map((item) => (
+        {BUILD_SUGGESTIONS.map(({ label, prompt }) => (
           <Button
-            key={item}
+            key={label}
             shape="round"
-            onClick={() => form.setFieldValue("prompt", item)}
+            onClick={() => form.setFieldValue("prompt", prompt)}
           >
-            {item}
+            {label}
           </Button>
         ))}
       </Space>
