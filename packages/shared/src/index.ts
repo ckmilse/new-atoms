@@ -55,3 +55,7 @@ export type ChatMessagePart =
       surfaceId: string;
       messages: Record<string, unknown>[];
     };
+
+export { anniversaryPrompt, builtInPrompts, type PromptTemplate } from "./prompts.js";
+
+export * from "./template-guides.js";

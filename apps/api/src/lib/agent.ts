@@ -20,6 +20,7 @@ export async function generateSources(
   root: string,
   prompt: string,
   emit: (message: string) => void,
+  imagePath?: string,
 ) {
   const client = createLlmClient();
   if (!client) {
@@ -27,10 +28,11 @@ export async function generateSources(
     const title = JSON.stringify(prompt.slice(0, 100));
     await editSources(root, "write_files", { files: [
       { path: "src/App.tsx", content: `import { useState } from "react";
+${imagePath ? `import uploadedImage from "./${imagePath.slice(4)}";` : ""}
 export default function App() {
   const [text, setText] = useState("");
   const [items, setItems] = useState<{id: number; title: string; done: boolean}[]>([]);
-  return <main><h1>{${title}}</h1><form onSubmit={(event) => {
+  return <main><h1>{${title}}</h1>${imagePath ? '<img src={uploadedImage} alt="上传的图片" style={{ maxWidth: "100%" }} />' : ""}<form onSubmit={(event) => {
     event.preventDefault(); if (!text.trim()) return;
     setItems([...items, { id: Date.now(), title: text.trim(), done: false }]); setText("");
   }}><input aria-label="任务" value={text} onChange={(event) => setText(event.target.value)} placeholder="添加一项任务" />
@@ -45,7 +47,9 @@ export default function App() {
 
   // 模型按需调用文件工具，工具结果进入下一轮上下文，供模型继续修改或修复构建。
   const messages: ChatCompletionMessageParam[] = [
-    { role: "system", content: "你是 Forge React 单页应用生成智能体。先读取现有文件，再按用户指令修改，保留无关功能。入口 src/App.tsx 默认导出组件，src/styles.css 已被平台导入。可编辑 src 下 TS/TSX/CSS。平台管理 main.tsx 和 HTML。只可使用 React、ReactDOM 和项目内相对导入。预览在隔离 iframe 中运行，无外部网络或持久浏览器存储。用工具提交完整源文件，调用 build_preview 并修复诊断。实际修改源码并成功构建后，简述完成内容。" },
+    { role: "system", content: "你是 Forge React 单页应用生成智能体。先读取现有文件，再按用户指令修改，保留无关功能。入口 src/App.tsx 默认导出组件，src/styles.css 已被平台导入。可编辑 src 下 TS/TSX/CSS。list_files 中的项目图片可通过相对路径引用。平台管理 main.tsx 和 HTML。只可使用 React、ReactDOM 和项目内相对导入。预览在隔离 iframe 中运行，无外部网络或持久浏览器存储。用工具提交完整源文件，调用 build_preview 并修复诊断。实际修改源码并成功构建后，用简短 Markdown 总结完成内容。先写一句概述，再用列表给出最多五项可在预览里验证的交互。" },
+    ...(imagePath ? [{ role: "system" as const, content:
+      `用户本轮附带的图片已保存到 ${imagePath}。按用户要求放置此图。从 src/App.tsx 用相对路径 import 后传给 img 的 src，或在 CSS 用 url(相对路径)。构建器会内嵌图片，无需读取二进制。` }] : []),
     { role: "user", content: prompt },
   ];
   let changed = false;
@@ -60,7 +64,7 @@ export default function App() {
     messages.push(message);
     if (!message.tool_calls?.length) {
       if (!changed) throw new Error("模型没有修改项目源码");
-      return message.content?.slice(0, 500) || "已更新 React 应用";
+      return message.content?.trim().slice(0, 2000) || "已更新 React 应用";
     }
     for (const call of message.tool_calls.slice(0, 20)) {
       emit(`智能体执行 ${call.function.name}`);

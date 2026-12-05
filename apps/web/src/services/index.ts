@@ -1,3 +1,4 @@
+import { applyTemplateDetails, builtInPrompts, type PromptTemplate, type TemplateDetails } from "@forge/shared";
 import type { GenerationEvent, Project } from "@forge/shared";
 import { serviceConfig } from "./config";
 import { mockCreateProject, mockGeneration, mockGetOverview, mockGetProject, mockGetProjects } from "./mock";
@@ -20,10 +21,16 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export const api = {
+  getPrompts() {
+    return serviceConfig.mode === "mock" ? Promise.resolve(builtInPrompts) : request<PromptTemplate[]>("/api/prompts");
+  },
+  createPrompt(fields: Omit<PromptTemplate, "id">) {
+    return request<PromptTemplate>("/api/prompts", { method: "POST", body: JSON.stringify(fields) });
+  },
   realMode: serviceConfig.mode !== "mock",
-  startGeneration(id: string, prompt: string, requestId: string, baseVersionId?: string) {
+  startGeneration(id: string, prompt: string, requestId: string, baseVersionId?: string, image?: { name: string; data: string }) {
     return request<unknown>(`/api/projects/${id}/generations`, {
-      method: "POST", body: JSON.stringify({ prompt, requestId, baseVersionId }),
+      method: "POST", body: JSON.stringify({ prompt, requestId, baseVersionId, image }),
     });
   },
   trackTask(id: string, taskId: string, onTask: (task: GenerationTask) => void) {
@@ -73,10 +80,12 @@ export const api = {
   getProject(id: string): Promise<ProjectDetail> {
     return serviceConfig.mode === "mock" ? mockGetProject(id) : request(`/api/projects/${id}`);
   },
-  createProject(prompt: string): Promise<Project> {
-    return serviceConfig.mode === "mock"
-      ? mockCreateProject(prompt)
-      : request("/api/projects", { method: "POST", body: JSON.stringify({ prompt }) });
+  createProject(prompt: string, template?: TemplateDetails): Promise<Project> {
+    if (serviceConfig.mode === "mock") {
+      const result = applyTemplateDetails(prompt, template);
+      return result.prompt ? mockCreateProject(result.prompt) : Promise.reject(new Error(result.error));
+    }
+    return request("/api/projects", { method: "POST", body: JSON.stringify({ prompt, template }) });
   },
   subscribeGeneration(
     projectId: string,

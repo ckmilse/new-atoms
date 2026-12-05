@@ -1,6 +1,6 @@
 import { build } from "esbuild";
 import { createRequire } from "node:module";
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { dirname, join, posix } from "node:path";
 import { z } from "zod";
@@ -14,12 +14,38 @@ const editable = z.string().max(160).regex(/^src\/(?:[\w-]+\/)*[\w-]+\.(?:tsx?|c
 const required = new Set(["src/App.tsx", "src/styles.css"]);
 const entry = 'import React from "react"; import {createRoot} from "react-dom/client"; import App from "./App"; import "./styles.css"; createRoot(document.getElementById("root")!).render(<App />);';
 
+const assetPath = /^src\/assets\/[a-f0-9]{64}\.(?:png|jpg|webp)$/;
+
+export function decodeImage(data: string) {
+  const bytes = Buffer.from(data, "base64");
+  if (!bytes.length || bytes.length > 1024 * 1024 || bytes.toString("base64") !== data) return;
+  if (bytes.length >= 24 && bytes.subarray(0, 8).equals(Buffer.from("89504e470d0a1a0a", "hex"))
+      && bytes.toString("ascii", 12, 16) === "IHDR") return { bytes, extension: "png" };
+  if (bytes.length >= 5 && bytes.subarray(0, 3).equals(Buffer.from("ffd8ff", "hex"))
+      && bytes.subarray(-2).equals(Buffer.from("ffd9", "hex"))) return { bytes, extension: "jpg" };
+  if (bytes.length >= 20 && bytes.toString("ascii", 0, 4) === "RIFF"
+      && bytes.toString("ascii", 8, 12) === "WEBP"
+      && bytes.readUInt32LE(4) === bytes.length - 8) return { bytes, extension: "webp" };
+}
+
+export async function addImage(root: string, image: NonNullable<ReturnType<typeof decodeImage>>) {
+  // 内容哈希生成文件名，重复上传复用资源，原始文件名不会成为磁盘路径。
+  const path = `src/assets/${createHash("sha256").update(image.bytes).digest("hex")}.${image.extension}`;
+  const files = await sourceFiles(root);
+  const bytes = [...files.values()].reduce((sum, file) => sum + (Buffer.isBuffer(file) ? file.length : 0), 0);
+  if (!files.has(path) && bytes + image.bytes.length > 5 * 1024 * 1024) throw new Error("项目图片总大小不能超过 5 MB");
+  await mkdir(join(root, "src/assets"), { recursive: true });
+  await writeFile(join(root, path), image.bytes);
+  return path;
+}
+
 export async function sourceFiles(root: string) {
-  const files = new Map<string, string>();
+  const files = new Map<string, string | Buffer>();
   async function visit(folder: string) {
     for (const entry of await readdir(join(root, folder), { withFileTypes: true })) {
       const path = posix.join(folder, entry.name);
       if (entry.isDirectory()) await visit(path);
+      if (entry.isFile() && assetPath.test(path)) files.set(path, await readFile(join(root, path)));
       if (entry.isFile() && editable.safeParse(path).success) files.set(path, await readFile(join(root, path), "utf8"));
     }
   }
@@ -27,7 +53,7 @@ export async function sourceFiles(root: string) {
   return files;
 }
 
-export async function buildPreview(files: Map<string, string>) {
+export async function buildPreview(files: Map<string, string | Buffer>) {
   const modules = new Map([...files, ["src/main.tsx", entry]]);
   // Resolve project imports in memory. Only Forge's installed dependencies enter the native resolver.
   const result = await build({
@@ -49,7 +75,7 @@ export async function buildPreview(files: Map<string, string>) {
         return resolved ? { path: resolved, namespace: "forge" } : { errors: [{ text: `Missing file: ${path}` }] };
       });
       build.onLoad({ filter: /.*/, namespace: "forge" }, ({ path }) => ({
-        contents: modules.get(path), loader: path.endsWith(".css") ? "css" : path.endsWith(".tsx") ? "tsx" : "ts",
+        contents: modules.get(path), loader: assetPath.test(path) ? "dataurl" : path.endsWith(".css") ? "css" : path.endsWith(".tsx") ? "tsx" : "ts",
       }));
     } }],
   });
@@ -76,7 +102,8 @@ export async function editSources(root: string, name: string, input: unknown) {
     case "write_files": {
       const changes = writes.parse(args.files);
       for (const { path, content } of changes) files.set(path, content);
-      if (files.size > 40 || [...files.values()].join("").length > 250_000) throw new Error("项目源码超出预览限额");
+      const sources = [...files.values()].filter((content): content is string => typeof content === "string");
+      if (sources.length > 40 || sources.join("").length > 250_000) throw new Error("项目源码超出预览限额");
       for (const { path, content } of changes) {
         await mkdir(dirname(join(root, path)), { recursive: true });
         await writeFile(join(root, path), content);

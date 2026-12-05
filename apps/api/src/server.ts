@@ -1,14 +1,15 @@
 import Fastify from "fastify";
 import cors from "@fastify/cors";
 import {
-  createProjectSchema,
+  applyTemplateDetails, createProjectSchema, templateDetailsSchema,
 } from "@forge/shared";
 import { env } from "./lib/env.js";
 import type { Project } from "@forge/shared";
 import { setTimeout as delay } from "node:timers/promises";
 import { z } from "zod";
+import { createPrompt, listPrompts } from "./lib/prompt-library.js";
 import { generateSources } from "./lib/agent.js";
-import { buildPreview, sourceFiles } from "./lib/preview.js";
+import { addImage, buildPreview, decodeImage, sourceFiles } from "./lib/preview.js";
 import { store, put, workspace, publish, preview } from "./lib/project-store.js";
 import {
   CONSOLE_USERNAME,
@@ -66,6 +67,16 @@ app.post("/api/auth/logout", async (request, reply) => {
 });
 const list = () => [...store.values()].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
 const publicProject = ({ versions, tasks, ...project }: ReturnType<typeof list>[number]) => project;
+app.get("/api/prompts", async () => listPrompts());
+const promptTemplate = createProjectSchema.extend({
+  title: z.string().trim().min(1).max(80),
+  description: z.string().trim().max(300).default(""),
+});
+app.post("/api/prompts", async (request, reply) => {
+  const parsed = promptTemplate.safeParse(request.body);
+  if (!parsed.success) return reply.code(400).send({ message: "请填写有效的标题和提示词" });
+  return reply.code(201).send(createPrompt(parsed.data));
+});
 app.get("/api/projects", async () => list().map(publicProject));
 app.get("/api/overview", async () => {
   const projects = list();
@@ -81,17 +92,21 @@ app.get<{ Params: { id: string } }>("/api/projects/:id", async ({ params }, repl
   return { ...publicProject(project), currentVersion: project.versions.at(-1)?.id, versions: project.versions, tasks: project.tasks };
 });
 app.post("/api/projects", async (request, reply) => {
-  const parsed = createProjectSchema.safeParse(request.body);
+  const parsed = createProjectSchema.extend({ template: templateDetailsSchema.optional() }).safeParse(request.body);
   if (!parsed.success) return reply.code(400).send({ message: "请输入 3 至 20,000 个字符" });
+  const result = applyTemplateDetails(parsed.data.prompt, parsed.data.template);
+  if (!result.prompt) return reply.code(400).send({ message: result.error });
   // 先保存草稿，模板和 Git 工作区在首次生成时按需初始化。
   const now = new Date().toISOString();
-  const project: Project = { id: crypto.randomUUID(), title: parsed.data.prompt.slice(0, 28), prompt: parsed.data.prompt, status: "draft", createdAt: now, updatedAt: now };
+  const project: Project = { id: crypto.randomUUID(), title: parsed.data.prompt.slice(0, 28), prompt: result.prompt, status: "draft", createdAt: now, updatedAt: now };
   put({ ...project, versions: [], tasks: [] });
   return reply.code(201).send(project);
 });
 
-const generation = createProjectSchema.extend({ requestId: z.string().uuid(), baseVersionId: z.string().uuid().optional() });
-app.post<{ Params: { id: string } }>("/api/projects/:id/generations", async ({ params, body }, reply) => {
+const generation = createProjectSchema.extend({ requestId: z.string().uuid(), baseVersionId: z.string().uuid().optional(),
+  image: z.object({ name: z.string().trim().min(1).max(255), data: z.string().max(1398104) }).optional(),
+});
+app.post<{ Params: { id: string } }>("/api/projects/:id/generations", { bodyLimit: 1_600_000 }, async ({ params, body }, reply) => {
   const project = store.get(params.id);
   if (!project) return reply.code(404).send({ message: "项目不存在" });
   const parsed = generation.safeParse(body);
@@ -103,7 +118,10 @@ app.post<{ Params: { id: string } }>("/api/projects/:id/generations", async ({ p
   if (project.status === "generating") return reply.code(409).send({ message: "这个项目已有生成任务" });
   const base = baseVersionId ? project.versions.find((version) => version.id === baseVersionId) : project.versions.at(-1);
   if (baseVersionId && !base) return reply.code(404).send({ message: "基准版本不存在" });
-  const task = { id: requestId, prompt, baseVersionId: base?.id, status: "running" as const, logs: ["正在准备 React 工作区"] };
+  const attachment = parsed.data.image;
+  const image = attachment && decodeImage(attachment.data);
+  if (attachment && !image) return reply.code(400).send({ message: "请选择不超过 1 MB 的 PNG、JPEG 或 WebP 图片" });
+  const task = { id: requestId, prompt, imageName: attachment?.name, baseVersionId: base?.id, status: "running" as const, logs: ["正在准备 React 工作区"] };
   put({ ...project, status: "generating", updatedAt: new Date().toISOString(), tasks: [...project.tasks, task] });
 
   // 任务由服务端继续执行，关闭浏览器或断开日志订阅都不会取消生成。
@@ -124,7 +142,8 @@ app.post<{ Params: { id: string } }>("/api/projects/:id/generations", async ({ p
     };
     try {
       job = await workspace(project.id, base?.commit);
-      const summary = await generateSources(job.path, prompt, log);
+      const imagePath = image && await addImage(job.path, image);
+      const summary = await generateSources(job.path, prompt, log, imagePath);
       log("正在编译并保存预览");
       const html = await buildPreview(await sourceFiles(job.path));
       const commit = await publish(project.id, job.path, task.id, html);

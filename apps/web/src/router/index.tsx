@@ -5,6 +5,7 @@ import { ConsoleLayout } from "../layouts/ConsoleLayout";
 import { LoginPage } from "../pages/login";
 import { OverviewPage } from "../pages/overview";
 import { ProjectDetailPage } from "../pages/project-detail";
+import { PromptsPage } from "../pages/prompts";
 import { ProjectsPage } from "../pages/projects";
 import { api } from "../services";
 
@@ -27,6 +28,7 @@ export const router = createBrowserRouter([
     element: <ProtectedConsole />,
     children: [
       { path: "/", element: <OverviewPage /> },
+      { path: "/prompts", element: <PromptsPage /> },
       { path: "/projects", element: <ProjectsPage /> },
       { path: "/projects/:id", element: <ProjectDetailPage /> },
     ],

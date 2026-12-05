@@ -20,4 +20,4 @@ export type ProjectDetail = Project & {
   events?: GenerationEvent[];
 };
 
-export type GenerationTask = { id: string; prompt: string; baseVersionId?: string; status: "running" | "complete" | "failed"; logs: string; error?: string; versionId?: string };
+export type GenerationTask = { id: string; prompt: string; imageName?: string; baseVersionId?: string; status: "running" | "complete" | "failed"; logs: string; error?: string; versionId?: string };

@@ -6,7 +6,7 @@ import { promisify } from "node:util";
 import type { Project } from "@forge/shared";
 
 export type Version = { id: string; number: number; commit: string; summary: string; createdAt: string };
-export type Task = { id: string; prompt: string; baseVersionId?: string; status: "running" | "complete" | "failed"; logs: string[]; error?: string; versionId?: string };
+export type Task = { id: string; prompt: string; imageName?: string; baseVersionId?: string; status: "running" | "complete" | "failed"; logs: string[]; error?: string; versionId?: string };
 type StoredProject = Project & { versions: Version[]; tasks: Task[] };
 const root = resolve(process.env.FORGE_DATA_DIR ?? ".forge-data");
 const index = join(root, "projects.json");

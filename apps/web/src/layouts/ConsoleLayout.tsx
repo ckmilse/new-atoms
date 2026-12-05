@@ -10,7 +10,7 @@ const { Header, Sider, Content } = Layout;
 export function ConsoleLayout() {
   const location = useLocation();
   const [collapsed, setCollapsed] = useState(false);
-  const selected = location.pathname.startsWith("/projects") ? "/projects" : "/";
+  const selected = location.pathname.startsWith("/prompts") ? "/prompts" : location.pathname.startsWith("/projects") ? "/projects" : "/";
 
   const handleLogout = async () => {
     await api.logout().catch(() => undefined);
@@ -24,7 +24,7 @@ export function ConsoleLayout() {
       icon: <FolderOpenOutlined />,
       label: <Link to="/projects">项目管理</Link>,
     },
-    { key: "/prompts", icon: <BulbOutlined />, label: "提示词库" },
+    { key: "/prompts", icon: <BulbOutlined />, label: <Link to="/prompts">提示词库</Link> },
     { key: "/settings", icon: <SettingOutlined />, label: "系统设置" },
   ];
 
@@ -56,7 +56,7 @@ export function ConsoleLayout() {
       <Layout>
         <Header className={styles.header}>
           <Typography.Text type="secondary">
-            Workspace / <b>{selected === "/" ? "Overview" : "Projects"}</b>
+            Workspace / <b>{selected === "/prompts" ? "提示词库" : selected === "/projects" ? "项目管理" : "总览"}</b>
           </Typography.Text>
           <Space>
             <Tag color="green" variant="filled">

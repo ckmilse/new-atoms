@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useLocation, useParams } from "react-router-dom";
 import { Alert, Button, Card, Empty, Input, Select, Space, Typography } from "antd";
+import { MarkdownMessage } from "../../components/chat/MarkdownMessage";
 import { api } from "../../services";
 import type { ProjectDetail } from "../../services";
 import styles from "./less/index.module.less";
@@ -13,12 +14,14 @@ export function ProjectDetailPage() {
 function ProjectWorkspace({ id }: { id: string }) {
   const { state } = useLocation();
   const [project, setProject] = useState<ProjectDetail>();
+  const [attachment, setAttachment] = useState<File>();
   const [prompt, setPrompt] = useState("");
   const [selectedVersion, selectVersion] = useState<string>();
   const [preview, setPreview] = useState<{ id: string; html: string }>();
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const initialStarted = useRef(false);
+  const imageInput = useRef<HTMLInputElement>(null);
   const chatEnd = useRef<HTMLDivElement>(null);
   const running = project?.status === "generating";
   const busy = running || submitting;
@@ -77,11 +80,19 @@ function ProjectWorkspace({ id }: { id: string }) {
   }, [latestTask?.id, latestTask?.logs.length, latestTask?.status]);
 
   const submit = async (value: string, baseVersionId = versionId) => {
-    if (busy || value.trim().length < 3) return;
+    const instruction = value.trim() || (attachment ? "请把附件图片放到页面的主要内容区域。" : "");
+    if (busy || instruction.length < 3) return;
     setSubmitting(true);
     setError("");
     try {
-      await api.startGeneration(id, value, crypto.randomUUID(), baseVersionId);
+      const image = attachment ? await new Promise<{ name: string; data: string }>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onerror = () => reject(new Error("无法读取图片，请重新选择"));
+        reader.onload = () => resolve({ name: attachment.name.slice(0, 255), data: String(reader.result).split(",")[1] ?? "" });
+        reader.readAsDataURL(attachment);
+      }) : undefined;
+      await api.startGeneration(id, instruction, crypto.randomUUID(), baseVersionId, image);
+      setAttachment(undefined);
       setPrompt("");
       selectVersion(undefined);
       setProject(await api.getProject(id));
@@ -104,15 +115,19 @@ function ProjectWorkspace({ id }: { id: string }) {
             )}
             {project?.tasks?.map((task) => (
               <div key={task.id} className={styles.turn}>
-                <div className={styles.userMessage}>{task.prompt}</div>
+                <div className={styles.userMessage}>{task.prompt}{task.imageName && <div>图片 · {task.imageName}</div>}</div>
                 <Space direction="vertical" size={4} className={styles.agentMessage}>
                   {task.status === "running" && <Typography.Text type="secondary">{task.logs.at(-1)}</Typography.Text>}
-                  {task.status === "complete" && <Typography.Text>
-                    {project.versions?.find((version) => version.id === task.versionId)?.summary ?? "预览已生成"}
-                  </Typography.Text>}
+                  {task.status === "complete" && (
+                    <div className={styles.completedMessage}>
+                      <MarkdownMessage text={project.versions?.find((version) => version.id === task.versionId)?.summary || "预览已生成"} />
+                    </div>
+                  )}
                   {task.status === "failed" && <>
                     <Typography.Text type="danger">{task.error ?? "生成失败"}</Typography.Text>
-                    <Button size="small" disabled={busy} onClick={() => void submit(task.prompt, task.baseVersionId ?? versionId)}>重试</Button>
+                    {task.imageName
+                      ? <Typography.Text type="secondary">请重新附上图片后发送。</Typography.Text>
+                      : <Button size="small" disabled={busy} onClick={() => void submit(task.prompt, task.baseVersionId ?? versionId)}>重试</Button>}
                   </>}
                 </Space>
               </div>
@@ -128,7 +143,20 @@ function ProjectWorkspace({ id }: { id: string }) {
                 void submit(prompt);
               }}
             />
-            <Button type="primary" htmlType="submit" loading={busy} disabled={!project || prompt.trim().length < 3 || !api.realMode}>
+            <Button disabled={busy || !api.realMode} onClick={() => imageInput.current?.click()}>添加图片</Button>
+            <input ref={imageInput} hidden type="file" accept="image/png,image/jpeg,image/webp" onChange={(event) => {
+              const file = event.target.files?.[0];
+              event.target.value = "";
+              if (!file) return;
+              if (!["image/png", "image/jpeg", "image/webp"].includes(file.type) || file.size > 1024 * 1024) {
+                setError("请选择不超过 1 MB 的 PNG、JPEG 或 WebP 图片");
+                return;
+              }
+              setError("");
+              setAttachment(file);
+            }} />
+            {attachment && <Button disabled={busy} onClick={() => setAttachment(undefined)}>移除 {attachment.name}</Button>}
+            <Button type="primary" htmlType="submit" loading={busy} disabled={!project || (prompt.trim().length < 3 && !(attachment && !prompt.trim())) || !api.realMode}>
               发送
             </Button>
             {project?.status === "draft" && api.realMode && <Button disabled={busy} onClick={() => void submit(project.prompt)}>开始生成</Button>}
