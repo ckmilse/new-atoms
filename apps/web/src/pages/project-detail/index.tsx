@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useLocation, useParams } from "react-router-dom";
-import { Alert, Button, Card, Empty, Input, Select, Space, Typography } from "antd";
+import { Alert, Button, Card, Empty, Input, Select, Space, Spin, Typography } from "antd";
 import { MarkdownMessage } from "../../components/chat/MarkdownMessage";
 import { api } from "../../services";
 import type { ProjectDetail } from "../../services";
@@ -117,7 +117,12 @@ function ProjectWorkspace({ id }: { id: string }) {
               <div key={task.id} className={styles.turn}>
                 <div className={styles.userMessage}>{task.prompt}{task.imageName && <div>图片 · {task.imageName}</div>}</div>
                 <Space direction="vertical" size={4} className={styles.agentMessage}>
-                  {task.status === "running" && <Typography.Text type="secondary">{task.logs.at(-1)}</Typography.Text>}
+                  {task.status === "running" && (
+                    <Space role="status" aria-live="polite">
+                      <Spin size="small" />
+                      <Typography.Text type="secondary">{task.logs.at(-1) ?? "正在生成应用"}</Typography.Text>
+                    </Space>
+                  )}
                   {task.status === "complete" && (
                     <div className={styles.completedMessage}>
                       <MarkdownMessage text={project.versions?.find((version) => version.id === task.versionId)?.summary || "预览已生成"} />
@@ -168,8 +173,17 @@ function ProjectWorkspace({ id }: { id: string }) {
             onChange={selectVersion} />
         }>
           {/* 允许 React 接收表单提交事件，预览文档的 CSP 仍禁止表单导航请求。 */}
+          {busy && preview && (
+            <Alert type="info" role="status" icon={<Spin size="small" />} showIcon
+              message="正在生成新版本，当前预览仍可操作" />
+          )}
           {preview ? <iframe key={preview.id} className={styles.frame} title="生成应用预览" sandbox="allow-scripts allow-forms" srcDoc={preview.html} />
-            : <Empty description={busy ? "正在生成首版预览" : api.realMode ? "生成后将在这里显示网页" : "切换到真实 API 模式以生成预览"} />}
+            : busy ? (
+              <div className={styles.previewLoading} role="status">
+                <Spin />
+                <Typography.Text type="secondary">正在生成首版预览</Typography.Text>
+              </div>
+            ) : <Empty description={api.realMode ? "生成后将在这里显示网页" : "切换到真实 API 模式以生成预览"} />}
         </Card>
       </div>
     </div>
