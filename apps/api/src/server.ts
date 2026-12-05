@@ -28,7 +28,10 @@ const agentSteps = [
   { title: "审阅者", description: "检查关键流程与错误状态" },
 ];
 
-export const app = Fastify({ logger: true });
+// ECS 上由本机 Caddy 转发，客户端直连时不能用转发头更换限流身份。
+export const app = Fastify({ logger: true, trustProxy: (address, hop) =>
+  hop === 0 && ["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(address),
+});
 await app.register(cors, { origin: env.WEB_ORIGIN, credentials: true });
 
 app.addHook("onRequest", async (request, reply) => {
@@ -39,16 +42,41 @@ app.addHook("onRequest", async (request, reply) => {
   if (!isValidSession(session)) return reply.code(401).send({ message: "登录已失效，请重新登录" });
 });
 
+const LOGIN_FAILURE_LIMIT = 5;
+const LOGIN_WINDOW_MS = 15 * 60_000;
+const failuresByIp = new Map<string, { count: number; expiresAt: number }>();
+let nextLoginCleanup = 0;
+
 app.get("/health", async () => ({ ok: true, service: "forge-api" }));
 app.post("/api/auth/login", async (request, reply) => {
+  const now = Date.now();
+  // 定期清掉冷却结束的记录，避免独立来源长期堆积在内存里。
+  if (now >= nextLoginCleanup) {
+    for (const [ip, entry] of failuresByIp) {
+      if (entry.expiresAt <= now) failuresByIp.delete(ip);
+    }
+    nextLoginCleanup = now + 60_000;
+  }
+  const entry = failuresByIp.get(request.ip);
+  const recent = entry && entry.expiresAt > now ? entry : undefined;
+  if (recent && recent.count >= LOGIN_FAILURE_LIMIT) {
+    return reply.header("Retry-After", String(Math.ceil((recent.expiresAt - now) / 1000)))
+      .code(429).send({ message: "登录失败次数过多，请稍后再试" });
+  }
   const body = request.body as { username?: unknown; password?: unknown };
   const username = typeof body?.username === "string" ? body.username : "";
   const password = typeof body?.password === "string" ? body.password : "";
 
   if (!verifyCredentials(username, password)) {
+    if (recent || failuresByIp.size < 10_000) {
+      failuresByIp.set(request.ip, { count: (recent?.count ?? 0) + 1, expiresAt: recent?.expiresAt ?? now + LOGIN_WINDOW_MS });
+    } else {
+      return reply.header("Retry-After", "60").code(429).send({ message: "登录请求过多，请稍后再试" });
+    }
     return reply.code(401).send({ message: "账号或密码错误" });
   }
 
+  failuresByIp.delete(request.ip);
   const token = createSession();
   reply.header(
     "Set-Cookie",
