@@ -51,7 +51,12 @@ export function LoginPage() {
           登录你的工作台，继续管理 AI 产品构建流程。
         </Typography.Paragraph>
         {error && <Alert className={styles.alert} type="error" showIcon message={error} />}
-        <Form<LoginValues> layout="vertical" requiredMark={false} onFinish={handleSubmit}>
+        <Form<LoginValues>
+          layout="vertical"
+          requiredMark={false}
+          initialValues={{ username: "newAtoms" }}
+          onFinish={handleSubmit}
+        >
           <Form.Item
             label="账号"
             name="username"
