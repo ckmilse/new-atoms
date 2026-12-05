@@ -57,7 +57,7 @@ export default function App() {
   let changed = false;
   // 所有工具轮次共用总预算。单次请求也有上限，避免上游连接长时间无响应。
   const deadline = AbortSignal.timeout(env.BAILIAN_TASK_TIMEOUT_MS);
-  for (let round = 0; round < 28; round++) {
+  for (let round = 0; round < 56; round++) {
     const response = await client.chat.completions.create(
       { model: "qwen3.7-plus", messages, tools, max_tokens: 6000 },
       { signal: deadline, timeout: 180_000, maxRetries: 0 },
