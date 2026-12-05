@@ -14,7 +14,10 @@ export type OverviewData = {
 };
 
 export type ProjectDetail = Project & {
-  previewUrl?: string;
+  versions?: { id: string; number: number; summary: string }[];
+  tasks?: GenerationTask[];
   currentVersion?: string;
   events?: GenerationEvent[];
 };
+
+export type GenerationTask = { id: string; prompt: string; baseVersionId?: string; status: "running" | "complete" | "failed"; logs: string; error?: string; versionId?: string };

@@ -2,6 +2,7 @@ import "dotenv/config";
 import { z } from "zod";
 
 export const env = z.object({
+  HOST: z.string().default("127.0.0.1"),
   PORT: z.coerce.number().default(4000),
   WEB_ORIGIN: z.string().default("http://localhost:5173"),
   DASHSCOPE_API_KEY: z.string().optional(),

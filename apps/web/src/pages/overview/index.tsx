@@ -20,7 +20,7 @@ export function OverviewPage() {
 
     try {
       const project = await api.createProject(prompt);
-      navigate(`/projects/${project.id}`);
+      navigate(`/projects/${project.id}`, { state: { initialGeneration: true } });
     } finally {
       setSubmitting(false);
     }

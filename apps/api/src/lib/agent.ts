@@ -1,0 +1,79 @@
+import type { ChatCompletionMessageParam, ChatCompletionTool } from "openai/resources/chat/completions";
+import { createLlmClient } from "./llm.js";
+import { editSources } from "./preview.js";
+
+const pathArray = { type: "array", items: { type: "string" } };
+const tool = (name: string, description: string, properties: Record<string, unknown> = {}): ChatCompletionTool => ({
+  type: "function", function: { name, description, parameters: { type: "object", properties, required: Object.keys(properties) } },
+});
+const tools = [
+  tool("list_files", "列出工作区中可编辑的 React 源文件"),
+  tool("read_files", "读取路径对应的完整源码", { paths: pathArray }),
+  tool("write_files", "创建或替换完整文件，不接受差异补丁", { files: {
+    type: "array", items: { type: "object", required: ["path", "content"], properties: { path: { type: "string" }, content: { type: "string" } } },
+  } }),
+  tool("delete_files", "删除无需保留的可编辑文件", { paths: pathArray }),
+  tool("build_preview", "检查当前 React 源码是否能编译"),
+];
+
+export async function generateSources(
+  root: string,
+  prompt: string,
+  emit: (message: string) => void,
+) {
+  const client = createLlmClient();
+  if (!client) {
+    emit("本地样例模式：生成可交互的任务清单");
+    const title = JSON.stringify(prompt.slice(0, 100));
+    await editSources(root, "write_files", { files: [
+      { path: "src/App.tsx", content: `import { useState } from "react";
+export default function App() {
+  const [text, setText] = useState("");
+  const [items, setItems] = useState<{id: number; title: string; done: boolean}[]>([]);
+  return <main><h1>{${title}}</h1><form onSubmit={(event) => {
+    event.preventDefault(); if (!text.trim()) return;
+    setItems([...items, { id: Date.now(), title: text.trim(), done: false }]); setText("");
+  }}><input aria-label="任务" value={text} onChange={(event) => setText(event.target.value)} placeholder="添加一项任务" />
+    <button>添加</button></form><ul>{items.map((item) => <li key={item.id}><label>
+      <input type="checkbox" checked={item.done} onChange={() => setItems(items.map((value) =>
+        value.id === item.id ? { ...value, done: !value.done } : value))} /> {item.title}</label></li>)}</ul></main>;
+}` },
+      { path: "src/styles.css", content: "body{margin:0;background:#f4f6ee;color:#193326;font:16px system-ui}main{max-width:38rem;margin:auto;padding:3rem 1.5rem}h1{font-size:2rem;overflow-wrap:anywhere}form{display:flex;gap:.6rem}input,button{font:inherit;padding:.6rem}button{background:#193326;color:white;border:0;border-radius:.4rem}li{margin:.7rem 0}" },
+    ] });
+    return "本地交互样例";
+  }
+
+  // 模型按需调用文件工具，工具结果进入下一轮上下文，供模型继续修改或修复构建。
+  const messages: ChatCompletionMessageParam[] = [
+    { role: "system", content: "你是 Forge React 单页应用生成智能体。先读取现有文件，再按用户指令修改，保留无关功能。入口 src/App.tsx 默认导出组件，src/styles.css 已被平台导入。可编辑 src 下 TS/TSX/CSS。平台管理 main.tsx 和 HTML。只可使用 React、ReactDOM 和项目内相对导入。预览在隔离 iframe 中运行，无外部网络或持久浏览器存储。用工具提交完整源文件，调用 build_preview 并修复诊断。实际修改源码并成功构建后，简述完成内容。" },
+    { role: "user", content: prompt },
+  ];
+  let changed = false;
+  const deadline = AbortSignal.timeout(180_000);
+  for (let round = 0; round < 14; round++) {
+    const response = await client.chat.completions.create(
+      { model: "qwen3.7-plus", messages, tools, max_tokens: 6000 },
+      { signal: deadline, maxRetries: 0 },
+    );
+    const message = response.choices[0]?.message;
+    if (!message) throw new Error("模型没有返回生成结果");
+    messages.push(message);
+    if (!message.tool_calls?.length) {
+      if (!changed) throw new Error("模型没有修改项目源码");
+      return message.content?.slice(0, 500) || "已更新 React 应用";
+    }
+    for (const call of message.tool_calls.slice(0, 20)) {
+      emit(`智能体执行 ${call.function.name}`);
+      let result: unknown;
+      try {
+        result = await editSources(root, call.function.name, JSON.parse(call.function.arguments));
+        if (["write_files", "delete_files"].includes(call.function.name)) changed = true;
+      } catch (error) {
+        result = { error: error instanceof Error ? error.message.replaceAll(root, "") : "工具执行失败" };
+      }
+      messages.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify(result) });
+    }
+    if (message.tool_calls.length > 20) throw new Error("模型工具调用超出限制");
+  }
+  throw new Error("生成超过工具调用轮数，请缩小需求后重试");
+}

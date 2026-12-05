@@ -2,10 +2,14 @@ import Fastify from "fastify";
 import cors from "@fastify/cors";
 import {
   createProjectSchema,
-  generationStreamEventSchema,
 } from "@forge/shared";
 import { env } from "./lib/env.js";
-import { generatePlan } from "./lib/llm.js";
+import type { Project } from "@forge/shared";
+import { setTimeout as delay } from "node:timers/promises";
+import { z } from "zod";
+import { generateSources } from "./lib/agent.js";
+import { buildPreview, sourceFiles } from "./lib/preview.js";
+import { store, put, workspace, publish, preview } from "./lib/project-store.js";
 import {
   CONSOLE_USERNAME,
   SESSION_COOKIE,
@@ -16,9 +20,6 @@ import {
   verifyCredentials,
 } from "./lib/auth.js";
 
-type Project = { id: string; title: string; prompt: string; status: string; createdAt: string; updatedAt: string };
-const projects = new Map<string, Project>();
-
 const agentSteps = [
   { title: "产品经理", description: "理解目标用户，拆出最小可行路径" },
   { title: "设计师", description: "确定视觉方向与页面信息层级" },
@@ -26,7 +27,7 @@ const agentSteps = [
   { title: "审阅者", description: "检查关键流程与错误状态" },
 ];
 
-const app = Fastify({ logger: true });
+export const app = Fastify({ logger: true });
 await app.register(cors, { origin: env.WEB_ORIGIN, credentials: true });
 
 app.addHook("onRequest", async (request, reply) => {
@@ -63,61 +64,120 @@ app.post("/api/auth/logout", async (request, reply) => {
   reply.header("Set-Cookie", `${SESSION_COOKIE}=; HttpOnly; Path=/; SameSite=Lax; Max-Age=0`);
   return { ok: true };
 });
-app.get("/api/projects", async () => [...projects.values()].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)));
+const list = () => [...store.values()].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+const publicProject = ({ versions, tasks, ...project }: ReturnType<typeof list>[number]) => project;
+app.get("/api/projects", async () => list().map(publicProject));
 app.get("/api/overview", async () => {
-  const allProjects = [...projects.values()].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  const projects = list();
   return {
-    stats: { weeklyBuilds: allProjects.length, generatedVersions: allProjects.filter((project) => project.status === "ready").length, averageFirstBuildSeconds: 46, workspaceStatus: "online" },
+    stats: { weeklyBuilds: projects.length, generatedVersions: projects.reduce((sum, p) => sum + p.versions.length, 0), averageFirstBuildSeconds: 0, workspaceStatus: "online" },
     agentSteps,
-    recentProjects: allProjects.slice(0, 5),
+    recentProjects: projects.slice(0, 5).map(publicProject),
   };
 });
-app.get("/api/projects/:id", async (request, reply) => {
-  const project = projects.get((request.params as { id: string }).id);
+app.get<{ Params: { id: string } }>("/api/projects/:id", async ({ params }, reply) => {
+  const project = store.get(params.id);
   if (!project) return reply.code(404).send({ message: "项目不存在" });
-  return { ...project, currentVersion: project.status === "ready" ? "v1" : undefined };
+  return { ...publicProject(project), currentVersion: project.versions.at(-1)?.id, versions: project.versions, tasks: project.tasks };
 });
 app.post("/api/projects", async (request, reply) => {
   const parsed = createProjectSchema.safeParse(request.body);
-  if (!parsed.success) return reply.code(400).send({ message: "prompt 至少需要 3 个字符" });
+  if (!parsed.success) return reply.code(400).send({ message: "请输入 3 至 20,000 个字符" });
+  // 先保存草稿，模板和 Git 工作区在首次生成时按需初始化。
   const now = new Date().toISOString();
   const project: Project = { id: crypto.randomUUID(), title: parsed.data.prompt.slice(0, 28), prompt: parsed.data.prompt, status: "draft", createdAt: now, updatedAt: now };
-  projects.set(project.id, project);
+  put({ ...project, versions: [], tasks: [] });
   return reply.code(201).send(project);
 });
 
-app.get("/api/projects/:id/generations/stream", async (request, reply) => {
-  const { id } = request.params as { id: string };
-  const project = projects.get(id);
+const generation = createProjectSchema.extend({ requestId: z.string().uuid(), baseVersionId: z.string().uuid().optional() });
+app.post<{ Params: { id: string } }>("/api/projects/:id/generations", async ({ params, body }, reply) => {
+  const project = store.get(params.id);
   if (!project) return reply.code(404).send({ message: "项目不存在" });
+  const parsed = generation.safeParse(body);
+  if (!parsed.success) return reply.code(400).send({ message: "生成请求不合法" });
+  const { requestId, prompt, baseVersionId } = parsed.data;
+  // 客户端重试可复用同一请求 ID，避免重复调用模型或创建版本。
+  const previous = project.tasks.find((task) => task.id === requestId);
+  if (previous) return previous;
+  if (project.status === "generating") return reply.code(409).send({ message: "这个项目已有生成任务" });
+  const base = baseVersionId ? project.versions.find((version) => version.id === baseVersionId) : project.versions.at(-1);
+  if (baseVersionId && !base) return reply.code(404).send({ message: "基准版本不存在" });
+  const task = { id: requestId, prompt, baseVersionId: base?.id, status: "running" as const, logs: ["正在准备 React 工作区"] };
+  put({ ...project, status: "generating", updatedAt: new Date().toISOString(), tasks: [...project.tasks, task] });
+
+  // 任务由服务端继续执行，关闭浏览器或断开日志订阅都不会取消生成。
+  void (async () => {
+    let job: Awaited<ReturnType<typeof workspace>> | undefined;
+    const update = (change: Partial<import("./lib/project-store.js").Task>, version?: import("./lib/project-store.js").Version) => {
+      const current = store.get(project.id)!;
+      const status = change.status === "failed" ? (current.versions.length ? "ready" : "failed") : version ? "ready" : "generating";
+      put({
+        ...current, status, updatedAt: new Date().toISOString(),
+        tasks: current.tasks.map((entry) => entry.id === task.id ? { ...entry, ...change } : entry),
+        versions: version ? [...current.versions, version] : current.versions,
+      });
+    };
+    const log = (message: string) => {
+      task.logs = [...task.logs, message].slice(-100);
+      update({ logs: task.logs });
+    };
+    try {
+      job = await workspace(project.id, base?.commit);
+      const summary = await generateSources(job.path, prompt, log);
+      log("正在编译并保存预览");
+      const html = await buildPreview(await sourceFiles(job.path));
+      const commit = await publish(project.id, job.path, task.id, html);
+      // 构建产物与 Git 提交都已落盘，才把新版本加入用户可见的列表。
+      update({ status: "complete", versionId: task.id }, {
+        id: task.id, number: project.versions.length + 1, commit, summary, createdAt: new Date().toISOString(),
+      });
+    } catch (error) {
+      app.log.warn({ err: error }, "Generation failed");
+      update({ status: "failed", error: error instanceof Error ? error.message.replaceAll(job?.path ?? "___", "").slice(0, 600) : "生成失败" });
+    } finally {
+      await job?.cleanup().catch((error) => app.log.warn(error));
+    }
+  })().catch((error) => app.log.error(error, "Could not persist generation state"));
+  return reply.code(202).send(task);
+});
+
+app.get<{ Params: { id: string; taskId: string } }>("/api/projects/:id/generations/:taskId/stream", async ({ params }, reply) => {
+  const getTask = () => store.get(params.id)?.tasks.find(({ id }) => id === params.taskId);
+  if (!getTask()) return reply.code(404).send({ message: "生成任务不存在" });
   reply.hijack();
-  reply.raw.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-cache", Connection: "keep-alive", "Access-Control-Allow-Origin": env.WEB_ORIGIN });
-  project.status = "generating";
-  const streamId = crypto.randomUUID();
-  let sequence = 0;
-
-  const writeEvent = (payload: unknown) => {
-    const event = generationStreamEventSchema.parse({
-      streamId,
-      eventId: crypto.randomUUID(),
-      sequence: ++sequence,
-      emittedAt: new Date().toISOString(),
-      payload,
-    });
-
-    // SSE id 让浏览器能记录最后一条消息，sequence 则由业务层保证严格顺序。
-    reply.raw.write(`id: ${event.eventId}\n`);
-    reply.raw.write(`event: generation\n`);
-    reply.raw.write(`data: ${JSON.stringify(event)}\n\n`);
-  };
-
-  for await (const event of generatePlan(project.prompt)) {
-    writeEvent(event);
+  reply.raw.writeHead(200, {
+    "Content-Type": "text/event-stream",
+    "Cache-Control": "no-cache",
+    "X-Accel-Buffering": "no",
+    "Access-Control-Allow-Origin": env.WEB_ORIGIN,
+    "Access-Control-Allow-Credentials": "true",
+  });
+  // A reconnect obtains the current snapshot and never starts another generation.
+  let previous = "";
+  while (!reply.raw.destroyed) {
+    const task = getTask();
+    if (!task) break;
+    const snapshot = JSON.stringify(task);
+    if (snapshot !== previous) {
+      reply.raw.write(`event: task\ndata: ${snapshot}\n\n`);
+      previous = snapshot;
+    }
+    if (task.status !== "running") break;
+    await delay(600);
   }
-  project.status = "ready";
-  project.updatedAt = new Date().toISOString();
-  writeEvent({ type: "complete", versionId: crypto.randomUUID() });
   reply.raw.end();
 });
 
-app.listen({ port: env.PORT, host: "0.0.0.0" }).then(() => app.log.info(`Forge API listening on ${env.PORT}`));
+app.get<{ Params: { id: string; versionId: string } }>("/api/projects/:id/versions/:versionId/preview", async ({ params }, reply) => {
+  const version = store.get(params.id)?.versions.find(({ id }) => id === params.versionId);
+  if (!version) return reply.code(404).send({ message: "版本不存在" });
+  return { html: await preview(params.id, version.id) };
+});
+
+if (process.env.FORGE_INJECT_ONLY !== "1") {
+  app.listen({ port: env.PORT, host: env.HOST }).catch((error) => {
+    app.log.error(error);
+    process.exitCode = 1;
+  });
+}

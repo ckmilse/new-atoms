@@ -1,7 +1,7 @@
 import type { GenerationEvent, Project } from "@forge/shared";
 import { serviceConfig } from "./config";
 import { mockCreateProject, mockGeneration, mockGetOverview, mockGetProject, mockGetProjects } from "./mock";
-import type { OverviewData, ProjectDetail } from "./types";
+import type { GenerationTask, OverviewData, ProjectDetail } from "./types";
 
 const MOCK_SESSION_KEY = "forge_mock_session";
 
@@ -20,6 +20,24 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export const api = {
+  realMode: serviceConfig.mode !== "mock",
+  startGeneration(id: string, prompt: string, requestId: string, baseVersionId?: string) {
+    return request<unknown>(`/api/projects/${id}/generations`, {
+      method: "POST", body: JSON.stringify({ prompt, requestId, baseVersionId }),
+    });
+  },
+  trackTask(id: string, taskId: string, onTask: (task: GenerationTask) => void) {
+    const stream = new EventSource(`${serviceConfig.baseUrl}/api/projects/${id}/generations/${taskId}/stream`, { withCredentials: true });
+    stream.addEventListener("task", (event: MessageEvent<string>) => {
+      const task = JSON.parse(event.data) as GenerationTask;
+      if (task.status !== "running") stream.close();
+      onTask(task);
+    });
+    return () => stream.close();
+  },
+  getPreview(id: string, versionId: string) {
+    return request<{ html: string }>(`/api/projects/${id}/versions/${versionId}/preview`);
+  },
   login(username: string, password: string): Promise<{ username: string }> {
     if (serviceConfig.mode === "mock") {
       // mock 模式只为本地开发提供登录流程，不在前端复制后端密码；真实环境必须由后端校验。

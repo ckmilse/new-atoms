@@ -49,7 +49,7 @@ P0 使用文件系统持久卷，Git 自己管理二进制 packfile。PostgreSQL
 
 1. 构建器用平台固定版本的 esbuild、React 和 ReactDOM 打包本轮工作区，输出 JS bundle 与 CSS。只解析允许的本地文件及固定依赖。构建期间不执行项目脚本，不下载模型指定的依赖。
 2. Forge 通过可信 HTML 模板内联构建产物，处理 script 和 style 标签边界，写入单个 `index.html`。React 在该文档的 `#root` 内挂载。
-3. 控制台读取项目版本的 HTML，通过 `iframe sandbox="allow-scripts" srcDoc` 加载。预览文档使用 CSP 限制外部资源与网络请求，不授予同源权限、顶层导航或弹窗。预览正在生成时保留上一版。
+3. 控制台读取项目版本的 HTML，通过 `iframe sandbox="allow-scripts allow-forms" srcDoc` 加载。允许应用处理表单提交事件，预览文档使用 CSP 限制表单导航、外部资源与网络请求，不授予同源权限、顶层导航或弹窗。预览正在生成时保留上一版。
 4. 区分模型、构建和预览运行错误。构建错误保留相对文件路径和行列号。若预览通过 `postMessage` 报告启动或运行错误，仅接受来自当前 iframe 的消息，并校验消息结构。
 
 ## 4. API、任务与恢复
