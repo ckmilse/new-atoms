@@ -1,3 +1,5 @@
+import { APIConnectionTimeoutError } from "openai";
+import { env } from "./env.js";
 import type { ChatCompletionMessageParam, ChatCompletionTool } from "openai/resources/chat/completions";
 import { createLlmClient } from "./llm.js";
 import { editSources } from "./preview.js";
@@ -53,12 +55,17 @@ export default function App() {
     { role: "user", content: prompt },
   ];
   let changed = false;
-  const deadline = AbortSignal.timeout(180_000);
-  for (let round = 0; round < 14; round++) {
+  // 所有工具轮次共用总预算。单次请求也有上限，避免上游连接长时间无响应。
+  const deadline = AbortSignal.timeout(env.BAILIAN_TASK_TIMEOUT_MS);
+  for (let round = 0; round < 28; round++) {
     const response = await client.chat.completions.create(
       { model: "qwen3.7-plus", messages, tools, max_tokens: 6000 },
-      { signal: deadline, maxRetries: 0 },
-    );
+      { signal: deadline, timeout: 180_000, maxRetries: 0 },
+    ).catch((error: unknown) => {
+      if (deadline.aborted) throw new Error("模型生成超过任务时限，请重试或缩小本次需求。");
+      if (error instanceof APIConnectionTimeoutError) throw new Error("百炼模型单次响应超时，请稍后重试。");
+      throw error;
+    });
     const message = response.choices[0]?.message;
     if (!message) throw new Error("模型没有返回生成结果");
     messages.push(message);
