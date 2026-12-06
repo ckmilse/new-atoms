@@ -4,6 +4,7 @@ import { Alert, Button, Card, Empty, Input, Select, Space, Spin, Typography } fr
 import { MarkdownMessage } from "../../components/chat/MarkdownMessage";
 import { api } from "../../services";
 import type { ProjectDetail } from "../../services";
+import { usePreviewStorage } from "./util/preview-storage";
 import styles from "./less/index.module.less";
 
 export function ProjectDetailPage() {
@@ -22,6 +23,8 @@ function ProjectWorkspace({ id }: { id: string }) {
   const [error, setError] = useState("");
   const initialStarted = useRef(false);
   const imageInput = useRef<HTMLInputElement>(null);
+  const previewFrame = useRef<HTMLIFrameElement>(null);
+  usePreviewStorage(id, previewFrame);
   const chatEnd = useRef<HTMLDivElement>(null);
   const running = project?.status === "generating";
   const busy = running || submitting;
@@ -193,7 +196,7 @@ function ProjectWorkspace({ id }: { id: string }) {
             <Alert type="info" role="status" icon={<Spin size="small" />} showIcon
               message="正在生成新版本，当前预览仍可操作" />
           )}
-          {preview ? <iframe key={preview.id} className={styles.frame} title="生成应用预览" sandbox="allow-scripts allow-forms" srcDoc={preview.html} />
+          {preview ? <iframe ref={previewFrame} key={preview.id} className={styles.frame} title="生成应用预览" sandbox="allow-scripts allow-forms" srcDoc={preview.html} />
             : busy ? (
               <div className={styles.previewLoading} role="status">
                 <Spin />

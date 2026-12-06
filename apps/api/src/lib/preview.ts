@@ -1,3 +1,4 @@
+import { PREVIEW_STORAGE_RUNTIME } from "./preview-storage-runtime.js";
 import { build } from "esbuild";
 import { createRequire } from "node:module";
 import { createHash, randomBytes } from "node:crypto";
@@ -101,7 +102,7 @@ export async function buildPreview(files: Map<string, string | Buffer>) {
   const css = result.outputFiles.find((file) => file.path.endsWith(".css"))?.text ?? "";
   // 只允许模板内这一段 bundle 执行，模型源码中的标签不能提前闭合 script/style。
   const nonce = randomBytes(PREVIEW_NONCE_BYTES).toString("base64");
-  return `<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'"><title>Forge 预览</title><style>${css.replace(/<\/style/gi, "<\\/style")}</style><div id="root"></div><script nonce="${nonce}">${script.replace(/<\/script/gi, "<\\/script")}</script></html>`;
+  return `<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'"><title>Forge 预览</title><style>${css.replace(/<\/style/gi, "<\\/style")}</style><div id="root"></div><script nonce="${nonce}">${PREVIEW_STORAGE_RUNTIME}${script.replace(/<\/script/gi, "<\\/script")}</script></html>`;
 }
 
 const paths = z.array(editable).min(1).max(MAX_TOOL_BATCH_FILES);

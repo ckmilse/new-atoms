@@ -4,7 +4,7 @@ import type { ChatCompletionMessageParam, ChatCompletionTool } from "openai/reso
 import { createLlmClient } from "./llm.js";
 import { editSources } from "./preview.js";
 
-const SYSTEM_PROMPT = "你是 Forge React 单页应用生成智能体。先读取现有文件，再按用户指令修改，保留无关功能。入口 src/App.tsx 默认导出组件，src/styles.css 已被平台导入。可编辑 src 下 TS/TSX/CSS。list_files 中的项目图片可通过相对路径引用。平台管理 main.tsx 和 HTML。只可使用 React、ReactDOM 和项目内相对导入。预览在隔离 iframe 中运行，无外部网络或持久浏览器存储。用工具提交完整源文件，调用 build_preview 并修复诊断。实际修改源码并成功构建后，用简短 Markdown 总结完成内容。先写一句概述，再用列表给出最多五项可在预览里验证的交互。";
+const SYSTEM_PROMPT = "你是 Forge React 单页应用生成智能体。先读取现有文件，再按用户指令修改，保留无关功能。入口 src/App.tsx 默认导出组件，src/styles.css 已被平台导入。可编辑 src 下 TS/TSX/CSS。list_files 中的项目图片可通过相对路径引用。平台管理 main.tsx 和 HTML。只可使用 React、ReactDOM 和项目内相对导入。预览运行在隔离 iframe 中。需要跨刷新保存时，使用平台注入的 await window.forge.storage.get(\"todos\") 和 await window.forge.storage.set(\"todos\", nextTodos)。get 无记录时返回 null，set 接受 JSON 值。保持业务 key 跨版本稳定。先异步读取并校验数据后再允许写入，避免首屏默认值覆盖旧数据。修改后及时 await 保存，失败时显示错误，成功后再确认状态已保存。不要用 localStorage、URL hash 或 window.name 代替。对于旧待办源码请移除旧持久化实现，保留其它功能。用工具提交完整源文件，调用 build_preview 并修复诊断。实际修改源码并成功构建后，用简短 Markdown 总结完成内容。先写一句概述，再用列表给出最多五项可在预览里验证的交互。";
 const MODEL_NAME = "qwen3.7-plus";
 const MAX_MODEL_ROUNDS = 56;
 const MAX_RESPONSE_TOKENS = 6_000;
@@ -56,18 +56,69 @@ export async function generateSources(
     await editSources(root, "write_files", {
       files: [
         {
-          path: "src/App.tsx", content: `import { useState } from "react";
+          path: "src/App.tsx", content: `import { useEffect, useRef, useState } from "react";
 ${imagePath ? `import uploadedImage from "./${imagePath.slice(4)}";` : ""}
+type Todo = { id: string; title: string; done: boolean };
+const STORAGE_KEY = "todos";
 export default function App() {
   const [text, setText] = useState("");
-  const [items, setItems] = useState<{id: number; title: string; done: boolean}[]>([]);
-  return <main><h1>{${title}}</h1>${imagePath ? '<img src={uploadedImage} alt="上传的图片" style={{ maxWidth: "100%" }} />' : ""}<form onSubmit={(event) => {
-    event.preventDefault(); if (!text.trim()) return;
-    setItems([...items, { id: Date.now(), title: text.trim(), done: false }]); setText("");
-  }}><input aria-label="任务" value={text} onChange={(event) => setText(event.target.value)} placeholder="添加一项任务" />
-    <button>添加</button></form><ul>{items.map((item) => <li key={item.id}><label>
-      <input type="checkbox" checked={item.done} onChange={() => setItems(items.map((value) =>
-        value.id === item.id ? { ...value, done: !value.done } : value))} /> {item.title}</label></li>)}</ul></main>;
+  const [items, setItems] = useState<Todo[]>([]);
+  const [ready, setReady] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const writing = useRef(false);
+
+  // 完成加载才启用写入，避免空列表覆盖数据库里的任务。
+  useEffect(() => {
+    let active = true;
+    window.forge.storage.get(STORAGE_KEY).then((saved: unknown) => {
+      if (!active) return;
+      if (Array.isArray(saved)) setItems(saved);
+      setReady(true);
+    }).catch(() => {
+      if (active) setError("无法读取任务，请重新打开预览");
+    });
+    return () => { active = false; };
+  }, []);
+
+  async function save(next: Todo[]) {
+    if (!ready || writing.current) return false;
+    writing.current = true;
+    setSaving(true);
+    setError("");
+    try {
+      await window.forge.storage.set(STORAGE_KEY, next);
+      setItems(next);
+      return true;
+    } catch {
+      setError("保存失败，请重试");
+      return false;
+    } finally {
+      writing.current = false;
+      setSaving(false);
+    }
+  }
+
+  const disabled = !ready || saving;
+  return <main>
+    <h1>{${title}}</h1>${imagePath ? '<img src={uploadedImage} alt="上传的图片" style={{ maxWidth: "100%" }} />' : ""}
+    <p>共 {items.length} 项 · 已完成 {items.filter(item => item.done).length} 项</p>
+    {error && <p role="alert">{error}</p>}
+    <form onSubmit={async (event) => {
+      event.preventDefault();
+      if (!text.trim()) return;
+      if (await save([...items, { id: crypto.randomUUID(), title: text.trim(), done: false }])) setText("");
+    }}>
+      <input aria-label="任务" disabled={disabled} value={text} onChange={event => setText(event.target.value)} placeholder="添加一项任务" />
+      <button disabled={disabled}>添加</button>
+    </form>
+    <ul>{items.map(item => <li key={item.id}>
+      <label><input type="checkbox" disabled={disabled} checked={item.done} onChange={() =>
+        void save(items.map(value => value.id === item.id ? { ...value, done: !value.done } : value))} /> {item.title}</label>
+      <button disabled={disabled} aria-label={"删除 " + item.title} onClick={() =>
+        void save(items.filter(value => value.id !== item.id))}>删除</button>
+    </li>)}</ul>
+  </main>;
 }` },
         { path: "src/styles.css", content: "body{margin:0;background:#f4f6ee;color:#193326;font:16px system-ui}main{max-width:38rem;margin:auto;padding:3rem 1.5rem}h1{font-size:2rem;overflow-wrap:anywhere}form{display:flex;gap:.6rem}input,button{font:inherit;padding:.6rem}button{background:#193326;color:white;border:0;border-radius:.4rem}li{margin:.7rem 0}" },
       ]

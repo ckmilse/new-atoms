@@ -7,6 +7,7 @@ import { env } from "./lib/env.js";
 import type { Project } from "@forge/shared";
 import { setTimeout as delay } from "node:timers/promises";
 import { z } from "zod";
+import { readAppStorage, writeAppStorage, STORAGE_KEY_PATTERN, STORAGE_VALUE_BYTES } from "./lib/app-storage.js";
 import { createPrompt, listPrompts } from "./lib/prompt-library.js";
 import { generateSources } from "./lib/agent.js";
 import { addImage, buildPreview, decodeImage, sourceFiles } from "./lib/preview.js";
@@ -65,7 +66,7 @@ const agentSteps = [
 export const app = Fastify({ logger: true, trustProxy: (address, hop) =>
   hop === 0 && ["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(address),
 });
-await app.register(cors, { origin: env.WEB_ORIGIN, credentials: true });
+await app.register(cors, { origin: env.WEB_ORIGIN, credentials: true, methods: ["GET", "HEAD", "POST", "PUT"] });
 
 app.addHook("onRequest", async (request, reply) => {
   const isPublic = request.url === "/health" || request.url === "/api/auth/login";
@@ -254,6 +255,30 @@ app.get<{ Params: { id: string; versionId: string } }>("/api/projects/:id/versio
   const version = store.get(params.id)?.versions.find(({ id }) => id === params.versionId);
   if (!version) return reply.code(404).send({ message: MESSAGES.versionMissing });
   return { html: await preview(params.id, version.id) };
+});
+
+type StorageParams = { id: string; key: string };
+app.get<{ Params: StorageParams }>("/api/projects/:id/storage/:key", async ({ params }, reply) => {
+  if (!store.has(params.id)) return reply.code(404).send({ message: MESSAGES.projectMissing });
+  if (!STORAGE_KEY_PATTERN.test(params.key)) return reply.code(400).send({ message: "存储键格式不合法" });
+  return reply.header("Cache-Control", "no-store").send({ value: readAppStorage(params.id, params.key) });
+});
+app.put<{ Params: StorageParams }>("/api/projects/:id/storage/:key", {
+  bodyLimit: STORAGE_VALUE_BYTES + 1024,
+}, async ({ params, body }, reply) => {
+  if (!store.has(params.id)) return reply.code(404).send({ message: MESSAGES.projectMissing });
+  if (!STORAGE_KEY_PATTERN.test(params.key)) return reply.code(400).send({ message: "存储键格式不合法" });
+  if (!body || typeof body !== "object" || !Object.hasOwn(body, "value")) {
+    return reply.code(400).send({ message: "请提供 JSON 存储值" });
+  }
+  const value = JSON.stringify((body as { value: unknown }).value);
+  if (!value || Buffer.byteLength(value) > STORAGE_VALUE_BYTES) {
+    return reply.code(413).send({ message: "单项存储值最多 64 KiB" });
+  }
+  if (!writeAppStorage(params.id, params.key, value)) {
+    return reply.code(409).send({ message: "该项目最多保存 32 个存储键" });
+  }
+  return { ok: true };
 });
 
 if (process.env.FORGE_INJECT_ONLY !== "1") {

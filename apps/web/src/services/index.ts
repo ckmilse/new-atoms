@@ -42,6 +42,14 @@ export const api = {
     });
     return () => stream.close();
   },
+  readAppStorage(id: string, key: string) {
+    return request<{ value: unknown }>(`/api/projects/${id}/storage/${encodeURIComponent(key)}`, { cache: "no-store" });
+  },
+  writeAppStorage(id: string, key: string, value: unknown) {
+    return request<{ ok: true }>(`/api/projects/${id}/storage/${encodeURIComponent(key)}`, {
+      method: "PUT", body: JSON.stringify({ value }),
+    });
+  },
   getPreview(id: string, versionId: string) {
     return request<{ html: string }>(`/api/projects/${id}/versions/${versionId}/preview`);
   },
