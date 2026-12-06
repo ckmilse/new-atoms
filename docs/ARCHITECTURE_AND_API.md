@@ -97,3 +97,5 @@ Caddy 和 Forge 由 systemd 管理。API 的部署目录是 `/opt/forge/apps/api
 - [前端请求与 SSE](../apps/web/src/services/index.ts)
 
 目前响应类型尚未全部与前端共享。后端实际返回的任务日志为 `string[]`，而前端服务类型中现有声明为 `string`；调用接口时以本文所列后端实际形状为准。
+
+面向更多用户的升级路径见 [Forge 多 ECS 扩容设计](./MULTI_ECS_SCALING_DESIGN.md)。
