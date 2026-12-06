@@ -1,0 +1,10 @@
+{
+  "stats": { "weeklyBuilds": 12, "generatedVersions": 28, "averageFirstBuildSeconds": 46, "workspaceStatus": "online" },
+  "agentSteps": [
+    { "title": "产品经理", "description": "理解目标用户，拆出最小可行路径" },
+    { "title": "设计师", "description": "确定视觉方向与页面信息层级" },
+    { "title": "工程师", "description": "生成可交互的页面与代码结构" },
+    { "title": "审阅者", "description": "检查关键流程与错误状态" }
+  ],
+  "recentProjects": []
+}

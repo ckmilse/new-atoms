@@ -6,3 +6,6 @@ dist
 .turbo
 coverage
 *.log
+
+.forge-data/
+*.code-workspace

@@ -1,235 +1,37 @@
-# Forge · AI Native 构建台开发进度
+# Forge · 项目进度与阿里云上线
 
-更新时间：2026-12-04
+更新日期：2026-12-05
 
-## 一、项目定位
+## 当前进度
 
-Forge 是一个 AI Native 应用构建台 Demo。用户输入自然语言需求后，由后端智能体模拟或调用百炼模型生成产品方案，并通过 SSE 将生成过程实时展示在控制台中。
+- 已在本地跑通真实百炼模型生成。首次输入生成欢迎页 v1，第二轮把同一个项目改成十周年庆网站 v2，右侧 iframe 成功加载新版。周年庆页面内的年份切换与报名仍需验收。
+- 工作台已支持左侧对话、右侧预览、流式任务进度、失败重试和版本切换。模型有五个文件与构建工具，Fastify 用 esbuild 编译 React，保存为自包含 HTML。
+- 版本持久化已通过本地重启验证。单进程使用 `projects.json` 保存项目、任务与版本索引，每项目一个 bare Git 仓库，HTML 产物单独落盘。Prisma 数据模型仍保留，当前运行不依赖 PostgreSQL。
+- 当前使用单账号登录，项目缺少按访客隔离，生成缺少公开试用限额。公网地址、未登录评审流程和源码公开访问均待验收。
 
-当前项目处于“可交互原型”阶段：前端主流程已经跑通，AI 消息协议和 A2UI 渲染层已经搭建，但项目数据、会话消息和生成版本仍未接入真实数据库。
+## 阿里云购买清单
 
-## 二、当前完成情况
+| 资源 | 怎么选 |
+| --- | --- |
+| ECS 一台 | 单机 Demo 起步建议 Linux x86_64、2 vCPU、4 GiB、40 GiB 系统盘。这是低并发起始配置，部署后按实际构建内存和产物占用调整。 |
+| 公网 IPv4 与带宽 | 创建 ECS 时启用随实例分配的公网 IPv4 并配置公网带宽。已有固定公网 IPv4 时无需另购 EIP。 |
+| 域名与 HTTPS | 复用已有域名的子域名。没有可用域名时，注册一个用于交付。DNS A 记录指向 ECS 公网 IPv4，Caddy 自动签发和续期证书。 |
+| 百炼模型调用 | 复用已在本地跑通的百炼 API Key 与对应地域的接口配置，确认模型额度和云主机出站连通性。 |
+| 云盘与备份 | Demo 可先用 ECS 系统盘存持久数据。若要在替换实例时保留数据，再考虑独立云盘；交付前至少备份一次整个 Forge 数据目录。 |
 
-### 1. 工程结构
+地域先按现有域名和截止时间选。已有可用于阿里云接入的备案域名，可评估内地 ECS。若无备案且交付时间紧，可评估中国香港 ECS，并实际检查评审访问和到百炼的连通性。中国内地提供公网 Web 服务需核对备案及接入条件，中国香港无需工信部 ICP 备案，公安联网备案等要求按官方说明核对。
 
-- Monorepo 结构已建立。
-- `apps/web`：React、TypeScript、Vite、Ant Design。
-- `apps/api`：Fastify、SSE、百炼 OpenAI 兼容接口。
-- `packages/shared`：共享 Zod schema 和 TypeScript 类型。
-- `prisma`：PostgreSQL 数据模型已定义。
-- 页面按照页面目录、组件、工具函数和样式拆分。
-- TSX 和 LESS 已完成可维护性整理，避免超长单行 JSX。
+首版暂不采购 RDS、OSS、Redis、负载均衡、CDN 或远程 Git 服务。
 
-### 2. 控制台页面
+官方参考：[ECS 自定义购买](https://help.aliyun.com/en/ecs/user-guide/create-an-instance-by-using-the-wizard) · [备案服务器检查](https://help.aliyun.com/zh/icp-filing/basic-icp-service/user-guide/icp-filing-server-access-information-check) · [不同场景备案说明](https://help.aliyun.com/zh/icp-filing/basic-icp-service/product-overview/faq-about-icp-filing-applications-in-different-scenarios) · [Caddy HTTPS](https://caddyserver.com/docs/automatic-https)
 
-当前已具备以下页面和路由：
+## 上线步骤
 
-- `/`：总览页
-  - 新建项目输入框
-  - 常用需求建议
-  - 构建统计卡片
-  - 智能体团队步骤
-- `/projects`：项目管理页
-  - 项目列表空状态
-  - 新建项目入口
-- `/projects/:id`：项目详情页
-  - 实时预览卡片
-  - 智能体工作流
-  - 继续迭代输入框
-  - 生成日志
+1. **处理评审入口。** 公网开放真实生成前，补匿名会话、项目归属校验、生成频率和全局并发上限，生产 Cookie 启用 Secure。当前单账号版本可先用于受控联调。提审要求评审无需注册，并能按交付说明进入 Demo。
+2. **准备 ECS。** 安装 Node.js 22、仓库指定的 pnpm、Git 和 Caddy。创建普通服务用户和 `/var/lib/forge` 数据目录，仅授予服务用户所需写权限。安全组放行公网 80/443，22 仅限维护来源。Fastify 绑定 `127.0.0.1:4000`。
+3. **部署指定 Git 提交。** 在服务器检出待发布提交，运行 `pnpm install --frozen-lockfile` 与 `VITE_API_MODE=https VITE_API_BASE_URL= pnpm build`。用 systemd 管理 API，从仓库根目录运行 `node apps/api/dist/server.js`。以受限权限的环境文件配置 `NODE_ENV=production`、`HOST=127.0.0.1`、`PORT=4000`、`WEB_ORIGIN=https://你的域名`、`FORGE_DATA_DIR=/var/lib/forge`、`DASHSCOPE_API_KEY` 和按需配置的 `BAILIAN_BASE_URL`。联调仍使用单账号时还需设置强密码 `FORGE_CONSOLE_PASSWORD`。
+4. **配置域名和同源转发。** Caddy 托管 `apps/web/dist`，深层前端路由回退 `index.html`，`/api/*` 原样转发到内网 Fastify。确认 SSE 日志逐条到达。部署文件必须可被 Caddy 读取，模型 Key 和数据目录只供 API 使用。参考 [安全组](https://help.aliyun.com/zh/ecs/user-guide/start-using-security-groups) · [Caddy 单页应用配置](https://caddyserver.com/docs/caddyfile/patterns#single-page-apps-spas) · [Caddy 代理与流式响应](https://caddyserver.com/docs/caddyfile/directives/reverse_proxy#streaming)。
+5. **验收与交付。** 无痕打开 HTTPS 地址，验证真实模型首版、对话修改、预览年份切换与表单、历史版本、刷新和重启恢复。用第二个匿名会话验收项目隔离。验证超限有明确反馈、失败时可继续预览上一版。确认笔试要求的 Forge GitHub 源码链接公开可读，再填写回收文档。
+6. **备份与回滚。** 保留前一个发布提交或构建产物。暂停新生成并等待任务结束后，备份整个 `FORGE_DATA_DIR`，确保索引、Git 和 HTML 属于同一快照。代码回滚时保留数据，确需恢复数据前另存当前目录，避免覆盖评审期间新生成的版本。
 
-侧边栏、工作台入口、导航选中态和移动端基础布局已经完成。菜单选中态使用 Forge 品牌绿色，工作台入口当前是静态展示，不具备工作区切换功能。
-
-### 3. AI 生成链路
-
-当前流程如下：
-
-```text
-用户输入需求
-  ↓
-POST /api/projects
-  ↓
-创建内存项目
-  ↓
-GET /api/projects/:id/generations/stream
-  ↓
-本地 fallback 或百炼模型
-  ↓
-SSE 推送 status / delta / a2ui / complete
-  ↓
-前端实时渲染生成日志和 A2UI 卡片
-```
-
-未配置 `DASHSCOPE_API_KEY` 时，后端使用本地 fallback，便于联调完整流程。配置后会调用百炼 `qwen3.7-plus`，当前模型输出仍以文本流为主，服务端在生成结束后附加一张结构化 A2UI 方案卡片。
-
-### 4. A2UI 接入
-
-已接入：
-
-- `@a2ui/react@0.17.0`
-- `@a2ui/web_core@0.17.0`
-- A2UI Basic Catalog
-- 公共 `ChatMessageRenderer`
-- 公共 `A2UIMessage`
-- A2UI 消息解析失败时的局部降级
-
-当前公共渲染入口位于：
-
-- `apps/web/src/components/chat/ChatMessageRenderer.tsx`
-- `apps/web/src/components/chat/A2UIMessage.tsx`
-
-消息渲染已经按类型预留扩展：
-
-```text
-text / markdown → 文本渲染器
-a2ui            → A2UI Surface
-tool            → 工具结果渲染器
-error           → 错误渲染器
-```
-
-目前 A2UI 主要用于生成日志中的结构化卡片，尚未形成完整的独立 Chat 页面。
-
-### 5. SSE 时序和校验
-
-SSE 每条消息使用统一信封：
-
-```json
-{
-  "streamId": "stream-uuid",
-  "eventId": "event-uuid",
-  "sequence": 3,
-  "emittedAt": "2026-12-04T12:00:00.000Z",
-  "payload": {
-    "type": "a2ui",
-    "surfaceId": "surface-uuid",
-    "messages": []
-  }
-}
-```
-
-当前已经具备：
-
-- 服务端发送前使用共享 Zod schema 校验。
-- 前端收到消息后再次校验。
-- 使用 `sequence` 检查顺序。
-- 重复消息会被丢弃。
-- 发现断序会停止当前流并提示重试。
-- SSE `id` 与业务 `eventId` 分离，便于后续支持断线恢复。
-
-当前尚未实现基于 `Last-Event-ID` 的服务端断线续传。断线后需要用户重新发起生成。
-
-### 6. 错误兜底
-
-已增加两层 Error Boundary：
-
-- 控制台级 Error Boundary：避免页面级异常导致整个控制台白屏。
-- Chat/A2UI 级 Error Boundary：单条异常 Agent 卡片降级，不影响其他消息。
-
-错误日志目前只记录异常对象和组件栈，不主动记录用户输入或模型原文。
-
-## 三、数据库当前状态
-
-Prisma schema 已包含：
-
-- `Project`
-- `Conversation`
-- `Message`
-- `GenerationTask`
-- `ProjectVersion`
-- `ProjectFile`
-
-`Message` 已预留结构化消息字段：
-
-```prisma
-contentType MessageContentType @default(TEXT)
-payload     Json?
-streamId    String?
-sequence    Int?
-```
-
-支持的消息类型包括 `TEXT`、`MARKDOWN`、`A2UI`、`TOOL` 和 `ERROR`。
-
-注意：当前 API 仍使用内存 `Map` 保存项目，尚未使用 Prisma repository，也没有生成或执行数据库 migration。接入持久化时需要补充：
-
-1. Prisma migration。
-2. Project、Conversation、Message repository。
-3. 消息写入事务。
-4. `streamId` 和 `sequence` 的服务端分配规则。
-5. 历史消息查询和分页接口。
-
-## 四、已知问题和原型限制
-
-### 1. 数据尚未持久化
-
-服务重启后项目和生成记录会丢失，项目列表目前只能展示内存数据。
-
-### 2. 还没有真正的项目版本和代码文件
-
-`ProjectVersion` 和 `ProjectFile` 仅存在于 schema 中，当前没有生成代码、保存文件和版本回滚逻辑。
-
-### 3. 预览仍是静态占位内容
-
-详情页的 Live Preview 是展示用卡片，还没有接入真实代码沙箱或 iframe 预览。
-
-### 4. A2UI 仍使用 Basic Catalog
-
-当前还没有建立 Forge 自有组件 Catalog，也没有把 Ant Design Button、Form、Table、Chart 等组件映射为 A2UI 组件。
-
-### 5. 前端包体积偏大
-
-最近一次生产构建结果：
-
-- JS：约 `1,426.72 kB`
-- gzip：约 `434.17 kB`
-- CSS：约 `6.08 kB`
-
-A2UI 引入后，JS gzip 体积比接入前增加约 `157.90 kB`。后续应通过动态导入和代码分包，避免 A2UI 依赖进入所有页面的首屏包。
-
-### 6. 鉴权和权限控制尚未实现
-
-当前没有用户、组织、工作区权限和项目访问控制，不能直接用于生产环境。
-
-## 五、验证结果
-
-以下命令已验证通过：
-
-```bash
-pnpm typecheck
-pnpm build
-pnpm prisma validate
-```
-
-构建仍会输出 Vite 的 chunk 体积警告，但不影响构建成功。
-
-## 六、建议开发优先级
-
-### P0：完成真实数据链路
-
-1. 接入 Prisma Client。
-2. 将内存项目替换为数据库 repository。
-3. 创建 Conversation 和 Message。
-4. 保存 SSE 生成事件及最终消息。
-5. 增加历史消息查询接口。
-
-### P1：完善 Chat 和 Agent 协议
-
-1. 增加独立 Chat 页面和会话列表。
-2. 将文本、Markdown、A2UI、工具结果统一接入消息列表。
-3. 支持 `Last-Event-ID` 断线恢复。
-4. 建立 Forge A2UI Catalog。
-5. 增加 A2UI action 的权限白名单。
-
-### P1：完成生成产品闭环
-
-1. 让模型输出真实的项目文件结构。
-2. 保存 `ProjectVersion` 和 `ProjectFile`。
-3. 接入代码沙箱预览。
-4. 支持版本切换、回滚和重新生成。
-
-### P2：生产化基础能力
-
-1. 用户登录和工作区权限。
-2. API 限流和生成任务取消。
-3. 错误监控和审计日志。
-4. 前端路由级代码分包。
-5. A2UI 组件渲染和消息协议的自动化测试。
+避免把个人本地数据直接带到评审环境。若想展示已生成的周年庆案例，单独准备公开演示项目，并保留一个可现场输入的新建示例。

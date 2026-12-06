@@ -41,12 +41,21 @@ importers:
       dotenv:
         specifier: ^16.4.7
         version: 16.6.1
+      esbuild:
+        specifier: 0.25.12
+        version: 0.25.12
       fastify:
         specifier: ^5.2.1
         version: 5.12.8
       openai:
         specifier: ^4.76.0
         version: 4.104.0(zod@3.25.76)
+      react:
+        specifier: 18.3.1
+        version: 18.3.1
+      react-dom:
+        specifier: 18.3.1
+        version: 18.3.1(react@18.3.1)
       zod:
         specifier: ^3.24.1
         version: 3.25.76
@@ -81,6 +90,9 @@ importers:
       less:
         specifier: ^4.2.0
         version: 4.9.1
+      markdown-it:
+        specifier: 14.3.3
+        version: 14.3.3
       react:
         specifier: ^18.3.1
         version: 18.3.1

@@ -1,0 +1,4 @@
+[
+  { "id": "mock-portfolio", "title": "独立设计师作品集", "prompt": "为独立设计师做一个作品集管理工具", "status": "ready", "createdAt": "2026-12-01T08:00:00.000Z", "updatedAt": "2026-12-03T08:00:00.000Z" },
+  { "id": "mock-cafe", "title": "咖啡馆菜单网站", "prompt": "一个带有季节菜单的咖啡馆网站", "status": "generating", "createdAt": "2026-11-30T08:00:00.000Z", "updatedAt": "2026-12-02T08:00:00.000Z" }
+]
