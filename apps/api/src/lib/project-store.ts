@@ -5,6 +5,12 @@ import { join, resolve } from "node:path";
 import { promisify } from "node:util";
 import type { Project } from "@forge/shared";
 
+const GIT_TIMEOUT_MS = 15_000;
+const PROJECT_INDEX_MODE = 0o600;
+const MESSAGES = {
+  "interrupted": "服务重启中断了生成，请重试"
+} as const;
+
 export type Version = { id: string; number: number; commit: string; summary: string; createdAt: string };
 export type Task = { id: string; prompt: string; imageName?: string; baseVersionId?: string; status: "running" | "complete" | "failed"; logs: string[]; error?: string; versionId?: string };
 type StoredProject = Project & { versions: Version[]; tasks: Task[] };
@@ -21,21 +27,22 @@ export const store = new Map(initial.map((project) => [project.id, project]));
 export function put(project: StoredProject) {
   const next = new Map(store).set(project.id, project);
   const temp = index + ".tmp";
-  writeFileSync(temp, JSON.stringify([...next.values()]), { mode: 0o600 });
+  writeFileSync(temp, JSON.stringify([...next.values()]), { mode: PROJECT_INDEX_MODE });
   renameSync(temp, index);
   store.set(project.id, project);
 }
 
+// 进程重启后原任务已停止，把遗留状态切到可重试。
 for (const project of initial.filter(({ status }) => status === "generating")) {
   put({
     ...project, status: project.versions.length ? "ready" : "failed",
     tasks: project.tasks.map((task) => task.status === "running"
-      ? { ...task, status: "failed", error: "服务重启中断了生成，请重试" } : task),
+      ? { ...task, status: "failed", error: MESSAGES.interrupted } : task),
   });
 }
 
 const run = promisify(execFile);
-const git = (cwd: string, ...args: string[]) => run("git", ["-c", "core.hooksPath=/dev/null", "-c", "user.name=Forge", "-c", "user.email=forge@localhost", ...args], { cwd, timeout: 15_000 });
+const git = (cwd: string, ...args: string[]) => run("git", ["-c", "core.hooksPath=/dev/null", "-c", "user.name=Forge", "-c", "user.email=forge@localhost", ...args], { cwd, timeout: GIT_TIMEOUT_MS });
 const repo = (projectId: string) => join(root, "repos", projectId + ".git");
 const artifact = (projectId: string, versionId: string) => join(root, "artifacts", projectId, versionId);
 

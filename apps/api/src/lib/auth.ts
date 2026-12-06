@@ -1,10 +1,15 @@
 import { randomBytes } from "node:crypto";
 
-export const CONSOLE_USERNAME = process.env.FORGE_CONSOLE_USERNAME || "newAtoms";
+const DEFAULT_CONSOLE_USERNAME = "newAtoms";
+const SESSION_TOKEN_BYTES = 32;
+export const SESSION_MAX_AGE_SECONDS = 8 * 60 * 60;
+
+export const CONSOLE_USERNAME = process.env.FORGE_CONSOLE_USERNAME || DEFAULT_CONSOLE_USERNAME;
 const consolePassword = process.env.FORGE_CONSOLE_PASSWORD;
 export const SESSION_COOKIE = "forge_session";
-const SESSION_TTL_MS = 8 * 60 * 60 * 1000;
+const SESSION_TTL_MS = SESSION_MAX_AGE_SECONDS * 1000;
 
+// 会话仅存在进程内，服务重启后旧令牌失效。
 const sessions = new Map<string, number>();
 
 export function verifyCredentials(username: string, password: string) {
@@ -12,7 +17,7 @@ export function verifyCredentials(username: string, password: string) {
 }
 
 export function createSession() {
-  const token = randomBytes(32).toString("hex");
+  const token = randomBytes(SESSION_TOKEN_BYTES).toString("hex");
   sessions.set(token, Date.now() + SESSION_TTL_MS);
   return token;
 }
